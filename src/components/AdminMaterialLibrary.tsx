@@ -19,6 +19,8 @@ import type { AspectRatioId, IndustryCategory, IndustryField, SubjectMode } from
 import { AdminSceneSubjectConfig } from "./AdminSceneSubjectConfig";
 import { AdminSceneTemplateEditor } from "./AdminSceneTemplateEditor";
 import {
+  BatchIndustryBar,
+  BatchIndustryModal,
   IndustryFilterBar,
   IndustryScopeBadges,
   IndustryScopeSelector,
@@ -105,6 +107,8 @@ export function AdminMaterialLibrary({
   const [loading, setLoading] = useState(true);
   const [industryFilter, setIndustryFilter] = useState<string>(initialIndustryFilter);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
 
   // Bumped after each template save so the editor reloads from the server state
   const [templateVersion, setTemplateVersion] = useState(0);
@@ -178,6 +182,17 @@ export function AdminMaterialLibrary({
   const filteredScenes = collections.filter((c) =>
     matchesAdminIndustryFilter(c.industryIds || [], industryFilter)
   );
+  const visibleIds = filteredScenes.map((c) => c.id);
+  const allVisibleChecked =
+    visibleIds.length > 0 && visibleIds.every((id) => checkedIds.includes(id));
+  const toggleCheck = (id: string) =>
+    setCheckedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const toggleAllVisible = () =>
+    setCheckedIds((prev) =>
+      allVisibleChecked
+        ? prev.filter((id) => !visibleIds.includes(id))
+        : [...new Set([...prev, ...visibleIds])]
+    );
 
   const activeScene =
     filteredScenes.find((c) => c.id === selectedId) || filteredScenes[0] || null;
@@ -373,29 +388,39 @@ export function AdminMaterialLibrary({
   return (
     <div className="space-y-4">
       {/* Top Filter Bar & Create Scene */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-100 bg-white px-5 py-3.5 shadow-xs">
-        <IndustryFilterBar
-          categories={categories}
-          value={industryFilter}
-          onChange={setIndustryFilter}
+      <div className="overflow-hidden rounded-2xl border border-teal-100 bg-white shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+          <IndustryFilterBar
+            categories={categories}
+            value={industryFilter}
+            onChange={setIndustryFilter}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setNewScene((prev) => ({
+                ...prev,
+                industryIds:
+                  industryFilter !== "all" && industryFilter !== "universal"
+                    ? [industryFilter]
+                    : [],
+              }));
+              setCreateSceneOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:from-teal-600 hover:to-sky-600"
+          >
+            <Plus className="h-4 w-4" />
+            新建场景
+          </button>
+        </div>
+        <BatchIndustryBar
+          selectedCount={checkedIds.length}
+          totalVisibleCount={visibleIds.length}
+          allVisibleSelected={allVisibleChecked}
+          onToggleAll={toggleAllVisible}
+          onClear={() => setCheckedIds([])}
+          onOpenBatch={() => setBatchModalOpen(true)}
         />
-        <button
-          type="button"
-          onClick={() => {
-            setNewScene((prev) => ({
-              ...prev,
-              industryIds:
-                industryFilter !== "all" && industryFilter !== "universal"
-                  ? [industryFilter]
-                  : [],
-            }));
-            setCreateSceneOpen(true);
-          }}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:from-teal-600 hover:to-sky-600"
-        >
-          <Plus className="h-4 w-4" />
-          新建场景
-        </button>
       </div>
 
       {errorMsg && (
@@ -435,19 +460,28 @@ export function AdminMaterialLibrary({
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <span className="block truncate text-sm font-bold text-slate-900">
-                        {scene.name}
-                      </span>
-                      <div className="mt-1">
-                        <IndustryScopeBadges
-                          industryIds={scene.industryIds || []}
-                          categories={categories}
-                        />
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={checkedIds.includes(scene.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => toggleCheck(scene.id)}
+                        className="mt-1 h-4 w-4 shrink-0 rounded accent-teal-500"
+                      />
+                      <div className="min-w-0">
+                        <span className="block truncate text-sm font-bold text-slate-900">
+                          {scene.name}
+                        </span>
+                        <div className="mt-1">
+                          <IndustryScopeBadges
+                            industryIds={scene.industryIds || []}
+                            categories={categories}
+                          />
+                        </div>
+                        <p className="mt-1 line-clamp-1 text-xs text-slate-500">
+                          {scene.description || "暂无简介"}
+                        </p>
                       </div>
-                      <p className="mt-1 line-clamp-1 text-xs text-slate-500">
-                        {scene.description || "暂无简介"}
-                      </p>
                     </div>
                     <span
                       className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
@@ -896,6 +930,21 @@ export function AdminMaterialLibrary({
             </div>
           </form>
         </div>
+      )}
+      {batchModalOpen && (
+        <BatchIndustryModal
+          resource="materials"
+          resourceLabel="场景"
+          ids={checkedIds}
+          categories={categories}
+          onClose={() => setBatchModalOpen(false)}
+          onSaved={async (updated) => {
+            setBatchModalOpen(false);
+            setCheckedIds([]);
+            onNotify(`已批量更新 ${updated} 个场景的适用行业`);
+            await loadData();
+          }}
+        />
       )}
     </div>
   );

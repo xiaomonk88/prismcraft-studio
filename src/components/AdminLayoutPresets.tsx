@@ -11,6 +11,8 @@ import {
 import type { AspectRatioId, IndustryCategory, LayoutRegion } from "@/types/studio";
 import { ProLayoutCanvas } from "./ProLayoutCanvas";
 import {
+  BatchIndustryBar,
+  BatchIndustryModal,
   IndustryFilterBar,
   IndustryScopeBadges,
   IndustryScopeSelector,
@@ -43,6 +45,8 @@ export function AdminLayoutPresets({
   const [layouts, setLayouts] = useState<AdminLayoutRow[]>([]);
   const [categories, setCategories] = useState<IndustryCategory[]>([]);
   const [industryFilter, setIndustryFilter] = useState<string>(initialIndustryFilter);
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -88,6 +92,17 @@ export function AdminLayoutPresets({
     () => layouts.filter((l) => matchesAdminIndustryFilter(l.industryIds || [], industryFilter)),
     [layouts, industryFilter]
   );
+  const visibleIds = filteredLayouts.map((l) => l.id);
+  const allVisibleChecked =
+    visibleIds.length > 0 && visibleIds.every((id) => checkedIds.includes(id));
+  const toggleCheck = (id: string) =>
+    setCheckedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const toggleAllVisible = () =>
+    setCheckedIds((prev) =>
+      allVisibleChecked
+        ? prev.filter((id) => !visibleIds.includes(id))
+        : [...new Set([...prev, ...visibleIds])]
+    );
 
   const activeLayout =
     filteredLayouts.find((l) => l.id === selectedId) || filteredLayouts[0] || null;
@@ -197,20 +212,30 @@ export function AdminLayoutPresets({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-100 bg-white px-5 py-3.5 shadow-xs">
-        <IndustryFilterBar
-          categories={categories}
-          value={industryFilter}
-          onChange={setIndustryFilter}
+      <div className="overflow-hidden rounded-2xl border border-teal-100 bg-white shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+          <IndustryFilterBar
+            categories={categories}
+            value={industryFilter}
+            onChange={setIndustryFilter}
+          />
+          <button
+            type="button"
+            onClick={handleCreateNew}
+            className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:from-teal-600 hover:to-sky-600"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            新建预设
+          </button>
+        </div>
+        <BatchIndustryBar
+          selectedCount={checkedIds.length}
+          totalVisibleCount={visibleIds.length}
+          allVisibleSelected={allVisibleChecked}
+          onToggleAll={toggleAllVisible}
+          onClear={() => setCheckedIds([])}
+          onOpenBatch={() => setBatchModalOpen(true)}
         />
-        <button
-          type="button"
-          onClick={handleCreateNew}
-          className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:from-teal-600 hover:to-sky-600"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          新建预设
-        </button>
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
@@ -234,14 +259,23 @@ export function AdminLayoutPresets({
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <Grid3X3 className="h-3.5 w-3.5 text-teal-500" />
-                      <span className="text-sm font-bold text-slate-900">{l.name}</span>
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={checkedIds.includes(l.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => toggleCheck(l.id)}
+                      className="mt-1 h-4 w-4 shrink-0 rounded accent-teal-500"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <Grid3X3 className="h-3.5 w-3.5 text-teal-500" />
+                        <span className="truncate text-sm font-bold text-slate-900">{l.name}</span>
+                      </div>
+                      <p className="mt-1 line-clamp-1 text-xs text-slate-500">
+                        {l.sceneHint || "暂无基调说明"}
+                      </p>
                     </div>
-                    <p className="mt-1 line-clamp-1 text-xs text-slate-500">
-                      {l.sceneHint || "暂无基调说明"}
-                    </p>
                   </div>
                   <span
                     className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
@@ -352,6 +386,21 @@ export function AdminLayoutPresets({
         </div>
       )}
       </div>
+      {batchModalOpen && (
+        <BatchIndustryModal
+          resource="layouts"
+          resourceLabel="构图预设"
+          ids={checkedIds}
+          categories={categories}
+          onClose={() => setBatchModalOpen(false)}
+          onSaved={async (updated) => {
+            setBatchModalOpen(false);
+            setCheckedIds([]);
+            onNotify(`已批量更新 ${updated} 个构图预设的适用行业`);
+            await loadAll();
+          }}
+        />
+      )}
     </div>
   );
 }

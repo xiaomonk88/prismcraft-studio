@@ -40,6 +40,8 @@ import { AdminModelEditModal } from "@/components/AdminModelEditModal";
 import { AdminStyles } from "@/components/AdminStyles";
 import { AdminTasks } from "@/components/AdminTasks";
 import {
+  BatchIndustryBar,
+  BatchIndustryModal,
   IndustryFilterBar,
   IndustryScopeBadges,
   matchesAdminIndustryFilter,
@@ -166,6 +168,8 @@ export default function AdminDashboardPage() {
   const [materialCount, setMaterialCount] = useState<number>(0);
   const [layoutCount, setLayoutCount] = useState<number>(0);
   const [modelIndustryFilter, setModelIndustryFilter] = useState<string>("all");
+  const [checkedModelIds, setCheckedModelIds] = useState<string[]>([]);
+  const [batchModelModalOpen, setBatchModelModalOpen] = useState(false);
   const [tabFilterSeed, setTabFilterSeed] = useState<{ tab: AdminTab; industryId: string; seq: number }>({
     tab: "overview",
     industryId: "all",
@@ -715,9 +719,37 @@ export default function AdminDashboardPage() {
   const filteredModels = models.filter((m) =>
     matchesAdminIndustryFilter(m.industryIds || [], modelIndustryFilter)
   );
+  const visibleModelIds = filteredModels.map((m) => m.id);
+  const allVisibleModelsChecked =
+    visibleModelIds.length > 0 && visibleModelIds.every((id) => checkedModelIds.includes(id));
+  const toggleModelCheck = (id: string) =>
+    setCheckedModelIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  const toggleAllVisibleModels = () =>
+    setCheckedModelIds((prev) =>
+      allVisibleModelsChecked
+        ? prev.filter((id) => !visibleModelIds.includes(id))
+        : [...new Set([...prev, ...visibleModelIds])]
+    );
 
   return (
     <div className="flex min-h-screen w-full bg-[#f3f9f8] text-slate-800">
+      {batchModelModalOpen && (
+        <BatchIndustryModal
+          resource="models"
+          resourceLabel="模型"
+          ids={checkedModelIds}
+          categories={categories}
+          onClose={() => setBatchModelModalOpen(false)}
+          onSaved={async (updated) => {
+            setBatchModelModalOpen(false);
+            setCheckedModelIds([]);
+            notify(`已批量更新 ${updated} 个模型的适用行业`);
+            await loadAll();
+          }}
+        />
+      )}
       {editingModel && (
         <AdminModelEditModal
           model={editingModel}
@@ -1136,6 +1168,14 @@ export default function AdminDashboardPage() {
                   onChange={setModelIndustryFilter}
                 />
               </div>
+              <BatchIndustryBar
+                selectedCount={checkedModelIds.length}
+                totalVisibleCount={visibleModelIds.length}
+                allVisibleSelected={allVisibleModelsChecked}
+                onToggleAll={toggleAllVisibleModels}
+                onClear={() => setCheckedModelIds([])}
+                onOpenBatch={() => setBatchModelModalOpen(true)}
+              />
               {models.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 text-center">
                   <Cpu className="h-12 w-12 text-sky-300" />
@@ -1149,7 +1189,8 @@ export default function AdminDashboardPage() {
                   <table className="w-full text-left text-sm">
                     <thead className="border-b border-teal-100 bg-[#f7fbfa] text-xs font-semibold text-slate-500">
                       <tr>
-                        <th className="px-6 py-4">前端展示名称</th>
+                        <th className="w-10 px-4 py-4"></th>
+                        <th className="px-4 py-4">前端展示名称</th>
                         <th className="px-6 py-4">上游模型 ID</th>
                         <th className="px-6 py-4">适用行业</th>
                         <th className="px-6 py-4">绑定渠道</th>
@@ -1163,7 +1204,15 @@ export default function AdminDashboardPage() {
                     <tbody className="divide-y divide-slate-100">
                       {filteredModels.map((m) => (
                         <tr key={m.id} className="transition hover:bg-[#f9fdfc]">
-                          <td className="px-6 py-4 font-semibold text-slate-900">
+                          <td className="px-4 py-4">
+                            <input
+                              type="checkbox"
+                              checked={checkedModelIds.includes(m.id)}
+                              onChange={() => toggleModelCheck(m.id)}
+                              className="h-4 w-4 rounded accent-teal-500"
+                            />
+                          </td>
+                          <td className="px-4 py-4 font-semibold text-slate-900">
                             {m.displayName}
                           </td>
                           <td className="px-6 py-4">

@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, Loader2, Pencil, Plus, Power, Trash2, X } from "lucide-react";
 import {
+  BatchIndustryBar,
+  BatchIndustryModal,
   IndustryFilterBar,
   IndustryScopeBadges,
   IndustryScopeSelector,
@@ -38,6 +40,8 @@ export function AdminStyles({
   const [styles, setStyles] = useState<StyleRow[]>([]);
   const [categories, setCategories] = useState<SimpleCategory[]>([]);
   const [industryFilter, setIndustryFilter] = useState(initialIndustryFilter);
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<StyleRow | "new" | null>(null);
   const [form, setForm] = useState(EMPTY);
@@ -77,6 +81,20 @@ export function AdminStyles({
     () => styles.filter((st) => matchesAdminIndustryFilter(st.industryIds || [], industryFilter)),
     [styles, industryFilter]
   );
+  const selectableIds = useMemo(
+    () => filteredStyles.filter((st) => st.id !== "none").map((st) => st.id),
+    [filteredStyles]
+  );
+  const allVisibleChecked =
+    selectableIds.length > 0 && selectableIds.every((id) => checkedIds.includes(id));
+  const toggleCheck = (id: string) =>
+    setCheckedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const toggleAllVisible = () =>
+    setCheckedIds((prev) =>
+      allVisibleChecked
+        ? prev.filter((id) => !selectableIds.includes(id))
+        : [...new Set([...prev, ...selectableIds])]
+    );
 
   const openEdit = (st: StyleRow | "new") => {
     setError(null);
@@ -166,6 +184,14 @@ export function AdminStyles({
           新增风格
         </button>
       </div>
+      <BatchIndustryBar
+        selectedCount={checkedIds.length}
+        totalVisibleCount={selectableIds.length}
+        allVisibleSelected={allVisibleChecked}
+        onToggleAll={toggleAllVisible}
+        onClear={() => setCheckedIds([])}
+        onOpenBatch={() => setBatchModalOpen(true)}
+      />
 
       {loading ? (
         <div className="flex justify-center py-16">
@@ -175,7 +201,8 @@ export function AdminStyles({
         <table className="w-full text-left text-sm">
           <thead className="border-b border-teal-100 bg-[#f7fbfa] text-xs font-semibold text-slate-500">
             <tr>
-              <th className="px-6 py-3">名称</th>
+              <th className="w-10 px-4 py-3"></th>
+              <th className="px-4 py-3">名称</th>
               <th className="px-6 py-3">适用行业</th>
               <th className="px-6 py-3">英文提示词</th>
               <th className="px-6 py-3">排序</th>
@@ -186,7 +213,17 @@ export function AdminStyles({
           <tbody className="divide-y divide-slate-100">
             {filteredStyles.map((st) => (
               <tr key={st.id} className="hover:bg-[#f9fdfc]">
-                <td className="px-6 py-3">
+                <td className="px-4 py-3">
+                  {st.id !== "none" && (
+                    <input
+                      type="checkbox"
+                      checked={checkedIds.includes(st.id)}
+                      onChange={() => toggleCheck(st.id)}
+                      className="h-4 w-4 rounded accent-teal-500"
+                    />
+                  )}
+                </td>
+                <td className="px-4 py-3">
                   <div className="font-semibold text-slate-900">{st.name}</div>
                   <div className="text-xs text-slate-500">{st.description}</div>
                 </td>
@@ -233,7 +270,7 @@ export function AdminStyles({
             ))}
             {filteredStyles.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-6 py-12 text-center text-xs text-slate-400">
+                <td colSpan={7} className="px-6 py-12 text-center text-xs text-slate-400">
                   当前筛选下暂无视觉风格
                 </td>
               </tr>
@@ -311,6 +348,21 @@ export function AdminStyles({
             </div>
           </form>
         </div>
+      )}
+      {batchModalOpen && (
+        <BatchIndustryModal
+          resource="styles"
+          resourceLabel="风格"
+          ids={checkedIds}
+          categories={categories}
+          onClose={() => setBatchModalOpen(false)}
+          onSaved={async (updated) => {
+            setBatchModalOpen(false);
+            setCheckedIds([]);
+            onNotify(`已批量更新 ${updated} 个风格的适用行业`);
+            await load();
+          }}
+        />
       )}
     </div>
   );
