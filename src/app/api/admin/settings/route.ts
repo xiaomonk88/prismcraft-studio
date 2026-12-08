@@ -18,6 +18,8 @@ export async function GET() {
       rechargeNotice: s.recharge_notice || "",
       researchChannelId: s.research_channel_id || "",
       researchModelId: s.research_model_id || "",
+      taskTimeoutSeconds: Math.max(30, parseInt(s.task_timeout_seconds || "300", 10) || 300),
+      subjectExtraCredits: Math.max(0, parseInt(s.subject_extra_credits || "0", 10) || 0),
     },
   });
 }
@@ -37,6 +39,8 @@ export async function PATCH(request: NextRequest) {
       rechargeNotice?: string;
       researchChannelId?: string;
       researchModelId?: string;
+      taskTimeoutSeconds?: number;
+      subjectExtraCredits?: number;
     };
 
     if (typeof body.allowRegister === "boolean") {
@@ -63,6 +67,15 @@ export async function PATCH(request: NextRequest) {
       setSystemSetting("research_model_id", body.researchModelId.trim().slice(0, 120));
     }
 
+    if (body.taskTimeoutSeconds !== undefined) {
+      const sec = Math.max(30, Math.min(1800, Math.round(Number(body.taskTimeoutSeconds) || 300)));
+      setSystemSetting("task_timeout_seconds", String(sec));
+    }
+    if (body.subjectExtraCredits !== undefined) {
+      const extra = Math.max(0, Math.min(100000, Math.round(Number(body.subjectExtraCredits) || 0)));
+      setSystemSetting("subject_extra_credits", String(extra));
+    }
+
     const s = getSystemSettings();
     return NextResponse.json({
       settings: {
@@ -73,6 +86,8 @@ export async function PATCH(request: NextRequest) {
         rechargeNotice: s.recharge_notice || "",
         researchChannelId: s.research_channel_id || "",
         researchModelId: s.research_model_id || "",
+        taskTimeoutSeconds: Math.max(30, parseInt(s.task_timeout_seconds || "300", 10) || 300),
+        subjectExtraCredits: Math.max(0, parseInt(s.subject_extra_credits || "0", 10) || 0),
       },
     });
   } catch (error) {

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { AspectRatioId, GenerateRequestPayload, QualityLevel } from "@/types/studio";
 import { requireUser } from "@/lib/server/auth";
 import { decryptSecret } from "@/lib/server/crypto";
-import { generateId, getDb } from "@/lib/server/sqlite";
+import { generateId, getDb, getSystemSettings } from "@/lib/server/sqlite";
 import { ensureTaskSweeper, runGenerationTask } from "@/lib/server/generation";
 import { compileGenerationRequest } from "@/lib/server/prompt-service";
 import { parseParamConfig, RATIO_ORDER } from "@/lib/model-config";
@@ -85,12 +85,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (c.subject && !paramConfig.supportsEdit) {
+      return NextResponse.json(
+        { error: "所选模型不支持主体图（参考图编辑），请切换到支持的模型" },
+        { status: 400 }
+      );
+    }
+    // Optional surcharge per image when a subject image is used (admin setting, default 0)
+    const subjectExtra = c.subject
+      ? Math.max(0, parseInt(getSystemSettings().subject_extra_credits || "0", 10) || 0)
+      : 0;
     const unitPrice =
-      quality === "standard"
+      (quality === "standard"
         ? pricing.price_standard
         : quality === "ultra"
           ? pricing.price_ultra
-          : pricing.price_hd;
+          : pricing.price_hd) + subjectExtra;
     const totalCost = unitPrice * count;
     const apiKey = decryptSecret(pricing.encrypted_api_key);
     const taskId = generateId("tsk");
@@ -148,8 +158,9 @@ export async function POST(request: NextRequest) {
       db.prepare(
         `INSERT INTO generation_tasks
           (id, user_id, model_pricing_id, model_id, model_display_name, industry, preset_name, mode,
-           aspect_ratio, quality, raw_prompt, status, requested_count, succeeded_count, total_charged, refunded_amount, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'RUNNING', ?, 0, ?, 0, ?)`
+           aspect_ratio, quality, raw_prompt, status, requested_count, succeeded_count, total_charged, refunded_amount, created_at,
+           subject_upload_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'RUNNING', ?, 0, ?, 0, ?, ?)`
       ).run(
         taskId,
         auth.user.id,
@@ -164,7 +175,8 @@ export async function POST(request: NextRequest) {
         c.summaryZh,
         count,
         totalCost,
-        now
+        now,
+        c.subject?.uploadId || null
       );
 
       if (totalCost > 0) {
@@ -177,7 +189,7 @@ export async function POST(request: NextRequest) {
           -totalCost,
           balanceAfterDeduct,
           taskId,
-          `生图任务预扣：${pricing.display_name} (${quality.toUpperCase()} × ${count}张)`,
+          `生图任务预扣：${pricing.display_name} (${quality.toUpperCase()} × ${count}张${c.subject ? "，含主体图" : ""})`,
           now
         );
       }
@@ -215,6 +227,7 @@ export async function POST(request: NextRequest) {
       storedFieldValues: c.storedFieldValues,
       layoutRegions: c.layoutRegions,
       enhancePrompt: Boolean(body.enhancePrompt),
+      subject: c.subject,
     });
 
     return NextResponse.json(

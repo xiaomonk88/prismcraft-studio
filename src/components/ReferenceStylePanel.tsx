@@ -116,7 +116,7 @@ export function ReferenceStylePanel({
         <div className="flex items-center gap-1.5">
           <Sparkles className="h-3.5 w-3.5 text-teal-500" />
           <span className="text-xs font-semibold text-slate-700">
-            参考样图学习（提取同款风格）
+            风格参考图（只学风格，不保留图中内容）
           </span>
         </div>
         {learnedStylePrompt && (

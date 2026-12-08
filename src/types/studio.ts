@@ -80,6 +80,8 @@ export interface IndustryPreset {
   baseSceneId?: string;
   /** True when the scene has admin-distilled style DNA applied server-side. */
   hasStyleDna?: boolean;
+  /** Whether users can / must attach a subject image (product / person photo). */
+  subjectMode?: SubjectMode;
   isMaterialLibrary?: boolean;
   materialItemCount?: number;
   materialSummaryZh?: string;
@@ -122,6 +124,8 @@ export interface GeneratedImageRecord {
   fieldValues: Record<string, string>;
   mode?: StudioMode;
   layoutRegions?: LayoutRegion[];
+  /** Subject image used for this work (for Remix), if any. */
+  subjectUploadId?: string;
   favorite: boolean;
   createdAt: number;
 }
@@ -168,6 +172,8 @@ export interface PublicSettings {
   registerBonusCredits: number;
   siteName: string;
   rechargeNotice: string;
+  /** Extra credits per image when a subject image is attached. */
+  subjectExtraCredits?: number;
 }
 
 export interface PublicModelTier {
@@ -183,6 +189,18 @@ export interface PublicModelPricing {
   tiers: PublicModelTier[];
   /** Actual output ratio per requested ratio when they differ, e.g. { "3:4": "2:3" }. */
   actualRatios: Partial<Record<AspectRatioId, string>>;
+  /** Can take a subject image (/v1/images/edits). */
+  supportsEdit: boolean;
+}
+
+export type SubjectMode = "none" | "optional" | "required";
+
+/** An image the user uploaded (e.g. a product photo) and can reuse as a subject image. */
+export interface UserUpload {
+  id: string;
+  url: string;
+  label: string;
+  createdAt: number;
 }
 
 /** Body of POST /api/generate and POST /api/prompt/preview. */
@@ -202,6 +220,8 @@ export interface GenerateRequestPayload {
   negativePrompt?: string;
   /** Style DNA the user extracted from their own reference images. */
   referenceStyleDna?: string;
+  /** Standard mode: user upload id used as the subject image (product / person to keep). */
+  subjectUploadId?: string;
   aspectRatio: AspectRatioId;
   quality: QualityLevel;
   count: number;

@@ -18,7 +18,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { AspectRatioId, IndustryCategory, IndustryField } from "@/types/studio";
+import type { AspectRatioId, IndustryCategory, IndustryField, SubjectMode } from "@/types/studio";
+import { AdminSceneSubjectConfig } from "./AdminSceneSubjectConfig";
 import { AdminSceneTemplateEditor } from "./AdminSceneTemplateEditor";
 import { AdminCategoryConfigModal } from "./AdminCategoryConfigModal";
 import { ASPECT_RATIOS } from "@/lib/styles";
@@ -54,6 +55,8 @@ export interface MaterialCollectionRow {
   fields: IndustryField[];
   promptTemplate: string;
   usesDefaultForm: boolean;
+  subjectMode: SubjectMode;
+  subjectPrompt: string;
 }
 
 interface AdminMaterialLibraryProps {
@@ -422,7 +425,7 @@ export function AdminMaterialLibrary({
 
   const handleToggleSceneFlag = async (
     col: MaterialCollectionRow,
-    field: "enabled" | "useNativeReference"
+    field: "enabled"
   ) => {
     await fetch("/api/admin/materials", {
       method: "PATCH",
@@ -649,7 +652,14 @@ export function AdminMaterialLibrary({
                   </div>
 
                   <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
-                    <span>样图：{scene.items.length} 张</span>
+                    <span>
+                      样图：{scene.items.length} 张
+                      {scene.subjectMode !== "none" && (
+                        <span className="ml-1.5 rounded bg-sky-50 px-1 text-sky-700">
+                          {scene.subjectMode === "required" ? "需主体图" : "可传主体图"}
+                        </span>
+                      )}
+                    </span>
                     {scene.styleDnaEn ? (
                       <span className="inline-flex items-center gap-1 font-medium text-emerald-600">
                         <CheckCircle2 className="h-3.5 w-3.5" />
@@ -726,30 +736,16 @@ export function AdminMaterialLibrary({
                   </div>
                 </div>
 
-                {/* Native Reference Switch */}
-                <div className="mt-4 flex items-center justify-between rounded-2xl border border-sky-100 bg-[#f6fbfa] px-4 py-3">
-                  <div>
-                    <div className="text-xs font-semibold text-slate-800">
-                      预留：启用原生垫图参考（Image-to-Image）
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      当前默认走「AI 预提炼风格规范」，省 Token 速度快；此开关预留给原生垫图通道。
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleSceneFlag(activeScene, "useNativeReference")}
-                    className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-                      activeScene.useNativeReference ? "bg-sky-500" : "bg-slate-300"
-                    }`}
-                  >
-                    <span
-                      className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
-                        activeScene.useNativeReference ? "translate-x-5" : "translate-x-0"
-                      }`}
-                    />
-                  </button>
-                </div>
+                <AdminSceneSubjectConfig
+                  key={`${activeScene.id}:${activeScene.subjectMode}:${activeScene.subjectPrompt}`}
+                  sceneId={activeScene.id}
+                  subjectMode={activeScene.subjectMode}
+                  subjectPrompt={activeScene.subjectPrompt}
+                  onSaved={async () => {
+                    onNotify(`已保存「${activeScene.name}」的主体图设置`);
+                    await loadData();
+                  }}
+                />
               </div>
 
               <AdminSceneTemplateEditor

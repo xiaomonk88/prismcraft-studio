@@ -17,6 +17,11 @@ export interface ModelParamConfig {
   tiers: Record<QualityLevel, ModelTierConfig>;
   /** Upstream `size` param per aspect ratio, e.g. "1024x1536". Empty string = do not send. */
   sizes: Record<AspectRatioId, string>;
+  /**
+   * Model accepts an input image via /v1/images/edits (used for 主体图 / product photos).
+   * Only models with this flag are offered when the user attaches a subject image.
+   */
+  supportsEdit: boolean;
 }
 
 export const QUALITY_ORDER: QualityLevel[] = ["standard", "hd", "ultra"];
@@ -40,6 +45,7 @@ export function defaultParamConfig(modelId: string): ModelParamConfig {
         "4:3": "1536x1024",
         "16:9": "1536x1024",
       },
+      supportsEdit: true,
     };
   }
 
@@ -57,6 +63,7 @@ export function defaultParamConfig(modelId: string): ModelParamConfig {
         "4:3": "1792x1024",
         "16:9": "1792x1024",
       },
+      supportsEdit: false,
     };
   }
 
@@ -68,6 +75,7 @@ export function defaultParamConfig(modelId: string): ModelParamConfig {
         ultra: { enabled: false, quality: "" },
       },
       sizes: { "1:1": "1024x1024", "3:4": "1024x1024", "9:16": "1024x1024", "4:3": "1024x1024", "16:9": "1024x1024" },
+      supportsEdit: false,
     };
   }
 
@@ -85,6 +93,7 @@ export function defaultParamConfig(modelId: string): ModelParamConfig {
       "4:3": "1792x1024",
       "16:9": "1792x1024",
     },
+    supportsEdit: false,
   };
 }
 
@@ -107,6 +116,7 @@ export function parseParamConfig(json: string | null | undefined, modelId: strin
       const v = parsed.sizes?.[r];
       if (typeof v === "string") base.sizes[r] = v.trim();
     }
+    if (typeof parsed.supportsEdit === "boolean") base.supportsEdit = parsed.supportsEdit;
   } catch {
     // fall back to defaults
   }

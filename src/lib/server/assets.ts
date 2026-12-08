@@ -2,7 +2,7 @@ import type { GeneratedImageRecord } from "@/types/studio";
 
 export const ASSET_COLUMNS = `id, task_id, raw_prompt, compiled_prompt, revised_prompt, negative_prompt,
   industry, preset_id, preset_name, aspect_ratio, resolved_size, quality, style_id,
-  model_id, field_values_json, mode, layout_regions_json, favorite, created_at`;
+  model_id, field_values_json, mode, layout_regions_json, favorite, created_at, subject_upload_id`;
 
 export interface AssetRow {
   id: string;
@@ -24,6 +24,7 @@ export interface AssetRow {
   layout_regions_json: string | null;
   favorite: number;
   created_at: number;
+  subject_upload_id: string | null;
 }
 
 /**
@@ -64,6 +65,7 @@ export function mapAssetRow(r: AssetRow, isAdmin: boolean): GeneratedImageRecord
     fieldValues,
     mode: r.mode === "pro" ? "pro" : "standard",
     layoutRegions,
+    subjectUploadId: r.subject_upload_id || undefined,
     favorite: r.favorite === 1,
     createdAt: r.created_at,
   };

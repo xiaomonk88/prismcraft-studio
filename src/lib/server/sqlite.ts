@@ -11,7 +11,7 @@ import { STYLE_PRESETS } from "@/lib/styles";
 const DATA_DIR = process.env.PRISMCRAFT_DATA_DIR || path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "prismcraft.db");
 
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 declare global {
   var __prismcraftSqlite: DatabaseSync | undefined;
@@ -298,6 +298,38 @@ function initSchema(db: DatabaseSync) {
     ).run();
   }
 
+  // ---- v8: subject image (商品/人物主体图) ----
+  // subject_mode: 'none' | 'optional' | 'required'
+  addColumnIfMissing(db, "material_collections", "subject_mode", "TEXT NOT NULL DEFAULT 'none'");
+  addColumnIfMissing(db, "material_collections", "subject_prompt", "TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing(db, "generation_tasks", "subject_upload_id", "TEXT");
+  addColumnIfMissing(db, "image_assets", "subject_upload_id", "TEXT");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS user_uploads (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      file_path TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      byte_size INTEGER NOT NULL DEFAULT 0,
+      label TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_uploads_user ON user_uploads(user_id, created_at DESC);
+  `);
+  // E-commerce scenes are where a real product photo matters most: make it optional there by default
+  const subjectSeeded = db
+    .prepare("SELECT value FROM system_settings WHERE key = 'seeded_subject_modes_v1'")
+    .get() as { value: string } | undefined;
+  if (!subjectSeeded) {
+    db.prepare(
+      "UPDATE material_collections SET subject_mode = 'optional' WHERE id IN ('ecom-hero-scene', 'ecom-packshot')"
+    ).run();
+    db.prepare(
+      "INSERT OR REPLACE INTO system_settings (key, value) VALUES ('seeded_subject_modes_v1', 'true')"
+    ).run();
+  }
+
   // Admin accounts still using the well-known default password must change it on next login
   const pwChecked = db
     .prepare("SELECT value FROM system_settings WHERE key = 'checked_default_admin_pw_v1'")
@@ -453,6 +485,7 @@ function initSchema(db: DatabaseSync) {
     recharge_notice:
       "当前开放管理员人工充值，请转账后联系管理员核销到账；支付宝/微信在线支付接口已预留。",
     task_timeout_seconds: "300",
+    subject_extra_credits: "0",
   };
 
   const insertSetting = db.prepare(

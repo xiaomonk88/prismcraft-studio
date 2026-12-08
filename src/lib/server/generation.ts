@@ -1,6 +1,6 @@
 import type { AspectRatioId, LayoutRegion, QualityLevel, StudioMode } from "@/types/studio";
 import { generateId, getDb, getTaskTimeoutMs } from "./sqlite";
-import { deleteImageFile, saveImageBuffer } from "./storage";
+import { deleteImageFile, readImageBuffer, saveImageBuffer } from "./storage";
 
 export function normalizeBaseUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim().replace(/\/+$/, "");
@@ -60,20 +60,24 @@ interface UpstreamImage {
   revisedPrompt?: string;
 }
 
+/** Request body for one upstream call: JSON for /generations, multipart for /edits. */
+type UpstreamBody = { kind: "json"; payload: Record<string, unknown> } | { kind: "form"; build: () => FormData };
+
 async function callSingleGeneration(
   endpoint: string,
   apiKey: string,
-  payload: Record<string, unknown>,
+  body: UpstreamBody,
   signal: AbortSignal
 ): Promise<UpstreamImage[]> {
   const response = await fetch(endpoint, {
     method: "POST",
     signal,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify(payload),
+    // For multipart, fetch sets the Content-Type (with boundary) itself
+    headers:
+      body.kind === "json"
+        ? { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }
+        : { Authorization: `Bearer ${apiKey}` },
+    body: body.kind === "json" ? JSON.stringify(body.payload) : body.build(),
   });
 
   const text = await response.text();
@@ -145,6 +149,8 @@ export interface GenerationJob {
   storedFieldValues: Record<string, string>;
   layoutRegions?: LayoutRegion[];
   enhancePrompt: boolean;
+  /** When set, the image is sent to /images/edits as the subject to keep. */
+  subject?: { uploadId: string; filePath: string; mimeType: string };
 }
 
 interface SavedImage {
@@ -194,8 +200,8 @@ function settleTask(
         `INSERT INTO image_assets
           (id, task_id, user_id, file_path, mime_type, raw_prompt, compiled_prompt, revised_prompt, negative_prompt,
            industry, preset_id, preset_name, aspect_ratio, resolved_size, quality, style_id, model_id,
-           field_values_json, mode, layout_regions_json, favorite, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
+           field_values_json, mode, layout_regions_json, favorite, created_at, subject_upload_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
       );
       for (const rec of saved.slice(0, succeeded)) {
         insert.run(...(assetRow(rec) as unknown[]));
@@ -255,13 +261,37 @@ export async function runGenerationTask(job: GenerationJob): Promise<void> {
       );
     }
 
-    const endpoint = `${normalizeBaseUrl(job.baseUrl)}/images/generations`;
-    const payload: Record<string, unknown> = { model: job.modelId, prompt: finalPrompt, n: 1 };
-    if (job.upstreamSize) payload.size = job.upstreamSize;
-    if (job.upstreamQuality) payload.quality = job.upstreamQuality;
+    let endpoint: string;
+    let body: UpstreamBody;
+    if (job.subject) {
+      const subjectBuf = readImageBuffer(job.subject.filePath);
+      if (!subjectBuf) throw new Error("主体图文件已丢失，请重新上传");
+      const mime = job.subject.mimeType;
+      const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
+      endpoint = `${normalizeBaseUrl(job.baseUrl)}/images/edits`;
+      body = {
+        kind: "form",
+        build: () => {
+          const fd = new FormData();
+          fd.append("model", job.modelId);
+          fd.append("prompt", finalPrompt);
+          fd.append("n", "1");
+          if (job.upstreamSize) fd.append("size", job.upstreamSize);
+          if (job.upstreamQuality) fd.append("quality", job.upstreamQuality);
+          fd.append("image", new Blob([new Uint8Array(subjectBuf)], { type: mime }), `subject.${ext}`);
+          return fd;
+        },
+      };
+    } else {
+      endpoint = `${normalizeBaseUrl(job.baseUrl)}/images/generations`;
+      const payload: Record<string, unknown> = { model: job.modelId, prompt: finalPrompt, n: 1 };
+      if (job.upstreamSize) payload.size = job.upstreamSize;
+      if (job.upstreamQuality) payload.quality = job.upstreamQuality;
+      body = { kind: "json", payload };
+    }
 
     const settled = await Promise.allSettled(
-      Array.from({ length: job.count }, () => callSingleGeneration(endpoint, job.apiKey, payload, signal))
+      Array.from({ length: job.count }, () => callSingleGeneration(endpoint, job.apiKey, body, signal))
     );
 
     const errors: string[] = [];
@@ -304,6 +334,7 @@ export async function runGenerationTask(job: GenerationJob): Promise<void> {
       job.mode,
       job.layoutRegions ? JSON.stringify(job.layoutRegions) : null,
       rec.createdAt,
+      job.subject?.uploadId || null,
     ]);
   } catch (fatalErr) {
     // Unexpected crash: refund everything that wasn't delivered

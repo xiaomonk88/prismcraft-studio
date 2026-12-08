@@ -19,6 +19,7 @@ export async function GET() {
       ),
       siteName: settings.site_name || "PrismCraft Studio",
       rechargeNotice: settings.recharge_notice || "",
+      subjectExtraCredits: Math.max(0, parseInt(settings.subject_extra_credits || "0", 10) || 0),
     },
   });
 }

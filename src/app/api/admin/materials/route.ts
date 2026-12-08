@@ -20,7 +20,7 @@ export async function GET() {
       `SELECT id, industry, name, description, default_aspect_ratio, default_style_id,
               prompt_hint, style_summary_zh, style_dna_en, use_native_reference,
               enabled, last_distilled_at, distilled_count, sort_order, created_at,
-              fields_json, prompt_template
+              fields_json, prompt_template, subject_mode, subject_prompt
        FROM material_collections
        WHERE industry NOT IN (SELECT id FROM industry_categories WHERE deleted_at IS NOT NULL)
        ORDER BY sort_order ASC, created_at DESC`
@@ -43,6 +43,8 @@ export async function GET() {
     created_at: number;
     fields_json: string;
     prompt_template: string;
+    subject_mode: string;
+    subject_prompt: string;
   }>;
 
   const items = db
@@ -98,6 +100,8 @@ export async function GET() {
       fields: parseSceneFields(c.fields_json, c.name, c.prompt_hint),
       promptTemplate: c.prompt_template || defaultSceneTemplate(c.name),
       usesDefaultForm: !c.fields_json,
+      subjectMode: ["optional", "required"].includes(c.subject_mode) ? c.subject_mode : "none",
+      subjectPrompt: c.subject_prompt,
     })),
   });
 }
@@ -175,6 +179,8 @@ export async function PATCH(request: NextRequest) {
       fields?: unknown;
       promptTemplate?: string;
       sortOrder?: number;
+      subjectMode?: string;
+      subjectPrompt?: string;
     };
 
     if (!body.id) {
@@ -206,7 +212,7 @@ export async function PATCH(request: NextRequest) {
       `UPDATE material_collections
        SET industry = ?, name = ?, description = ?, default_aspect_ratio = ?, default_style_id = ?,
            prompt_hint = ?, style_summary_zh = ?, style_dna_en = ?, use_native_reference = ?, enabled = ?,
-           fields_json = ?, prompt_template = ?, sort_order = ?
+           fields_json = ?, prompt_template = ?, sort_order = ?, subject_mode = ?, subject_prompt = ?
        WHERE id = ?`
     ).run(
       body.industry ?? existing.industry,
@@ -226,6 +232,12 @@ export async function PATCH(request: NextRequest) {
       fieldsJson ?? existing.fields_json,
       promptTemplate ?? existing.prompt_template,
       body.sortOrder !== undefined ? Math.round(Number(body.sortOrder) || 10) : existing.sort_order,
+      body.subjectMode !== undefined
+        ? ["optional", "required"].includes(body.subjectMode)
+          ? body.subjectMode
+          : "none"
+        : existing.subject_mode,
+      body.subjectPrompt !== undefined ? String(body.subjectPrompt).trim().slice(0, 1000) : existing.subject_prompt,
       body.id
     );
 

@@ -38,7 +38,7 @@ export async function GET() {
   const scenes = db
     .prepare(
       `SELECT c.id, c.industry, c.name, c.description, c.default_aspect_ratio, c.default_style_id,
-              c.prompt_hint, c.style_summary_zh, c.fields_json,
+              c.prompt_hint, c.style_summary_zh, c.fields_json, c.subject_mode,
               (c.style_dna_en != '') as has_dna,
               (SELECT COUNT(*) FROM material_items m WHERE m.collection_id = c.id) as item_count
        FROM material_collections c
@@ -56,6 +56,7 @@ export async function GET() {
     prompt_hint: string;
     style_summary_zh: string;
     fields_json: string;
+    subject_mode: string;
     has_dna: number;
     item_count: number;
   }>;
@@ -107,6 +108,7 @@ export async function GET() {
       defaultStyleId: s.default_style_id,
       styleSummaryZh: s.style_summary_zh,
       hasStyleDna: s.has_dna === 1,
+      subjectMode: ["optional", "required"].includes(s.subject_mode) ? s.subject_mode : "none",
       fields: parseSceneFields(s.fields_json, s.name, s.prompt_hint).map(toPublicField),
       itemCount: s.item_count,
     })),

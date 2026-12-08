@@ -117,6 +117,21 @@ export function AdminModelEditModal({ model, onClose, onSaved }: Props) {
             <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} className={input} />
           </div>
 
+          <label className="flex items-start gap-2.5 rounded-xl border border-sky-100 bg-[#f6fbfa] p-3">
+            <input
+              type="checkbox"
+              checked={config.supportsEdit}
+              onChange={(e) => setConfig((prev) => ({ ...prev, supportsEdit: e.target.checked }))}
+              className="mt-0.5 h-4 w-4 accent-teal-500"
+            />
+            <span>
+              <span className="font-semibold text-slate-700">支持主体图（参考图编辑，调用 /v1/images/edits）</span>
+              <span className="mt-0.5 block text-[11px] text-slate-500">
+                开启后，用户上传商品/人物主体图时可以选这个模型。请先确认上游渠道真的支持该接口，否则这类任务会失败并自动退款。
+              </span>
+            </span>
+          </label>
+
           <div>
             <div className="mb-2 font-semibold text-slate-700">清晰度档位</div>
             <p className="mb-3 text-[11px] leading-relaxed text-slate-500">

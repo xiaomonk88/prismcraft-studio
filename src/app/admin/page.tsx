@@ -160,6 +160,8 @@ export default function AdminDashboardPage() {
     rechargeNotice: "",
     researchChannelId: "",
     researchModelId: "",
+    taskTimeoutSeconds: 300,
+    subjectExtraCredits: 0,
   });
   const [researchModelsPool, setResearchModelsPool] = useState<string[]>([]);
   const [fetchingResearchModels, setFetchingResearchModels] = useState(false);
@@ -1341,6 +1343,40 @@ export default function AdminDashboardPage() {
                     }
                     className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-4 py-3 font-mono text-base outline-none focus:border-teal-400 focus:bg-white"
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-slate-700">
+                    主体图附加积分（每张，0 为不加价）
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={settings.subjectExtraCredits}
+                    onChange={(e) =>
+                      setSettings({ ...settings, subjectExtraCredits: Math.max(0, Number(e.target.value) || 0) })
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-4 py-3 font-mono text-base outline-none focus:border-teal-400 focus:bg-white"
+                  />
+                  <p className="mt-1 text-xs text-slate-500">用户上传商品/人物主体图生成时，每张在模型单价基础上额外加收。</p>
+                </div>
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-slate-700">
+                    生图任务超时时间（秒，30~1800）
+                  </label>
+                  <input
+                    type="number"
+                    min={30}
+                    max={1800}
+                    value={settings.taskTimeoutSeconds}
+                    onChange={(e) =>
+                      setSettings({ ...settings, taskTimeoutSeconds: Number(e.target.value) || 300 })
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-4 py-3 font-mono text-base outline-none focus:border-teal-400 focus:bg-white"
+                  />
+                  <p className="mt-1 text-xs text-slate-500">上游超过这个时间没返回，任务判为失败并自动全额退款。</p>
                 </div>
               </div>
 

@@ -44,11 +44,14 @@ import type {
   PublicStyle,
   QualityLevel,
   StudioMode,
+  SubjectMode,
+  UserUpload,
 } from "@/types/studio";
 import { compileLayoutPrompt, LAYOUT_PRESETS, type LayoutPreset } from "@/lib/layout-presets";
 import { ASPECT_RATIOS } from "@/lib/styles";
 import { EMPTY_CATEGORY_CONFIG, filterAllowed, pickDefault } from "@/lib/category-config";
 import { ChangePasswordModal } from "./ChangePasswordModal";
+import { SubjectImagePanel } from "./SubjectImagePanel";
 import { BillingModal } from "./BillingModal";
 import { IndustryForm } from "./IndustryForm";
 import { ProLayoutCanvas } from "./ProLayoutCanvas";
@@ -67,6 +70,7 @@ interface CatalogScene {
   defaultStyleId: string;
   styleSummaryZh: string;
   hasStyleDna: boolean;
+  subjectMode: SubjectMode;
   /** Public fields: select option values are option labels; the server maps them to prompt text. */
   fields: IndustryField[];
   itemCount: number;
@@ -122,6 +126,7 @@ function catalogSceneToPreset(s: CatalogScene): IndustryPreset {
     fields: Array.isArray(s.fields) ? s.fields : [],
     promptTemplate: "",
     hasStyleDna: s.hasStyleDna,
+    subjectMode: s.subjectMode || "none",
     isMaterialLibrary: Boolean(s.hasStyleDna || s.itemCount > 0),
     materialItemCount: s.itemCount,
     materialSummaryZh: s.styleSummaryZh || undefined,
@@ -173,6 +178,9 @@ export function ImageStudio() {
   const [categories, setCategories] = useState<IndustryCategory[]>([]);
   const [categoryNames, setCategoryNames] = useState<Record<string, string>>({});
   const [styles, setStyles] = useState<PublicStyle[]>([]);
+  // "My uploads" and the one picked as subject image for the next generation
+  const [uploads, setUploads] = useState<UserUpload[]>([]);
+  const [subjectPref, setSubjectPref] = useState<string>("");
   const [catalogScenes, setCatalogScenes] = useState<CatalogScene[]>([]);
   const [dynamicLayoutPresets, setDynamicLayoutPresets] = useState<LayoutPreset[]>(LAYOUT_PRESETS);
   const [studioMode, setStudioMode] = useState<StudioMode>("standard");
@@ -332,6 +340,10 @@ export function ImageStudio() {
           setUser(meData.user);
           loadUserAssets();
           loadUserTasks();
+          fetch("/api/uploads")
+            .then((r) => (r.ok ? r.json() : { uploads: [] }))
+            .then((d) => setUploads(Array.isArray(d.uploads) ? d.uploads : []))
+            .catch(() => {});
         }
         if (Array.isArray(modelsData.models)) {
           setModels(modelsData.models);
@@ -389,6 +401,28 @@ export function ImageStudio() {
     return () => clearInterval(timer);
   }, [runningTasksCount, loadUserTasks, loadUserAssets]);
 
+  const activeCategory = useMemo(
+    () => categories.find((c) => c.id === industry) || categories[0] || null,
+    [categories, industry]
+  );
+
+  const industryPresets = useMemo<IndustryPreset[]>(() => {
+    const fromDb = catalogScenes
+      .filter((s) => s.industry === industry)
+      .map(catalogSceneToPreset);
+    const fromCustom = customPresets.filter((p) => p.industry === industry);
+    return [...fromDb, ...fromCustom];
+  }, [catalogScenes, customPresets, industry]);
+
+  const activePreset = useMemo<IndustryPreset>(() => {
+    return (
+      industryPresets.find((p) => p.id === activePresetId) ||
+      industryPresets[0] ||
+      EMPTY_PRESET
+    );
+  }, [industryPresets, activePresetId]);
+  const activeSceneSubjectMode: SubjectMode = activePreset.subjectMode || "none";
+
   // ---- Category-driven parameters (empty allow-list = everything allowed) ----
   const categoryConfig = useMemo(
     () => categories.find((c) => c.id === industry)?.config || EMPTY_CATEGORY_CONFIG,
@@ -407,11 +441,26 @@ export function ImageStudio() {
     [categoryConfig]
   );
 
+  // ---- Subject image (standard mode, scenes that allow it) ----
+  const activeSubjectMode: SubjectMode =
+    studioMode === "standard" ? activeSceneSubjectMode : "none";
+  const subjectUploadId =
+    activeSubjectMode !== "none" && uploads.some((u) => u.id === subjectPref) ? subjectPref : "";
+  const subjectExtraCredits = publicSettings.subjectExtraCredits || 0;
+  // With a subject image (or when the scene requires one) only edit-capable models can be used
+  const needsEditModel = Boolean(subjectUploadId) || activeSubjectMode === "required";
+  const availableModels = useMemo(
+    () => (needsEditModel ? categoryModels.filter((m) => m.supportsEdit) : categoryModels),
+    [categoryModels, needsEditModel]
+  );
+  const noEditModelInCategory =
+    activeSubjectMode !== "none" && !categoryModels.some((m) => m.supportsEdit);
+
   const selectedModel = useMemo(() => {
-    const ids = categoryModels.map((m) => m.id);
+    const ids = availableModels.map((m) => m.id);
     const id = pickDefault([selectedModelId, categoryConfig.defaultModelId], ids);
-    return categoryModels.find((m) => m.id === id) || null;
-  }, [categoryModels, selectedModelId, categoryConfig]);
+    return availableModels.find((m) => m.id === id) || null;
+  }, [availableModels, selectedModelId, categoryConfig]);
 
   const aspectRatio = useMemo(
     () =>
@@ -438,32 +487,14 @@ export function ImageStudio() {
   }, [selectedModel, qualityPref]);
 
   const unitCreditCost = useMemo(
-    () => selectedModel?.tiers.find((t) => t.id === quality)?.price ?? 0,
-    [selectedModel, quality]
+    () =>
+      (selectedModel?.tiers.find((t) => t.id === quality)?.price ?? 0) +
+      (subjectUploadId ? subjectExtraCredits : 0),
+    [selectedModel, quality, subjectUploadId, subjectExtraCredits]
   );
 
   const totalCreditCost = unitCreditCost * count;
 
-  const activeCategory = useMemo(
-    () => categories.find((c) => c.id === industry) || categories[0] || null,
-    [categories, industry]
-  );
-
-  const industryPresets = useMemo<IndustryPreset[]>(() => {
-    const fromDb = catalogScenes
-      .filter((s) => s.industry === industry)
-      .map(catalogSceneToPreset);
-    const fromCustom = customPresets.filter((p) => p.industry === industry);
-    return [...fromDb, ...fromCustom];
-  }, [catalogScenes, customPresets, industry]);
-
-  const activePreset = useMemo<IndustryPreset>(() => {
-    return (
-      industryPresets.find((p) => p.id === activePresetId) ||
-      industryPresets[0] ||
-      EMPTY_PRESET
-    );
-  }, [industryPresets, activePresetId]);
 
   const handleSwitchIndustry = (nextIndustry: string) => {
     setIndustry(nextIndustry);
@@ -577,6 +608,7 @@ export function ImageStudio() {
     styleId,
     negativePrompt,
     referenceStyleDna: learnedStylePrompt.trim() || undefined,
+    subjectUploadId: subjectUploadId || undefined,
     aspectRatio,
     quality,
     count,
@@ -626,6 +658,10 @@ export function ImageStudio() {
         return;
       }
     } else {
+      if (activeSubjectMode === "required" && !subjectUploadId) {
+        setErrorBanner("该场景需要先上传主体图（商品 / 人物照片）");
+        return;
+      }
       const missingRequired = activePreset.fields.find(
         (f) => f.required && !fieldValues[f.key]?.trim()
       );
@@ -710,6 +746,13 @@ export function ImageStudio() {
     setQuality(record.quality);
     setStyleId(record.styleId);
     setNegativePrompt(record.negativePrompt || "");
+    if (record.subjectUploadId) {
+      setSubjectPref(record.subjectUploadId);
+      if (!uploads.some((u) => u.id === record.subjectUploadId)) {
+        showToast("已回填参数；原作品使用的主体图已从「我的素材」删除，请重新上传");
+        return;
+      }
+    }
     showToast("已一键回填该作品的全部参数与构图");
   };
 
@@ -892,9 +935,13 @@ export function ImageStudio() {
                 )}
               </div>
 
-              {categoryModels.length === 0 ? (
+              {availableModels.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/70 p-3 text-xs text-amber-800">
-                  {models.length === 0 ? "管理员尚未上架生图模型。" : "当前类目暂无可用的生图模型。"}
+                  {models.length === 0
+                    ? "管理员尚未上架生图模型。"
+                    : needsEditModel
+                      ? "当前类目暂无支持主体图的生图模型。"
+                      : "当前类目暂无可用的生图模型。"}
                   {user?.role === "ADMIN" && (
                     <Link
                       href="/admin"
@@ -910,9 +957,10 @@ export function ImageStudio() {
                   onChange={(e) => setSelectedModelId(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-teal-400 focus:bg-white"
                 >
-                  {categoryModels.map((m) => {
+                  {availableModels.map((m) => {
                     const price =
-                      m.tiers.find((t) => t.id === quality)?.price ?? m.tiers[0]?.price ?? 0;
+                      (m.tiers.find((t) => t.id === quality)?.price ?? m.tiers[0]?.price ?? 0) +
+                      (subjectUploadId ? subjectExtraCredits : 0);
                     return (
                       <option key={m.id} value={m.id}>
                         {m.displayName}（{price} 积分/张）
@@ -966,6 +1014,19 @@ export function ImageStudio() {
                   )}
                 </div>
               </div>
+            )}
+
+            {activeSubjectMode !== "none" && user && (
+              <SubjectImagePanel
+                mode={activeSubjectMode}
+                uploads={uploads}
+                selectedId={subjectUploadId}
+                extraCredits={subjectExtraCredits}
+                noCapableModel={noEditModelInCategory}
+                onSelect={setSubjectPref}
+                onUploaded={(u) => setUploads((prev) => [u, ...prev])}
+                onDeleted={(id) => setUploads((prev) => prev.filter((u) => u.id !== id))}
+              />
             )}
 
             <ReferenceStylePanel

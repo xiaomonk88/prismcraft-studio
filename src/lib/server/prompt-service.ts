@@ -24,7 +24,13 @@ export interface CompiledGeneration {
   layoutRegions?: LayoutRegion[];
   styleId: string;
   negativePrompt: string;
+  /** Subject image to send to /images/edits (standard mode only). */
+  subject?: { uploadId: string; filePath: string; mimeType: string };
 }
+
+/** Prepended to the prompt when a subject image is attached, unless the scene defines its own. */
+export const DEFAULT_SUBJECT_PROMPT =
+  "Use the provided reference image as the exact main subject. Keep the subject's shape, proportions, colors, materials, logo and any printed text exactly identical to the reference; do not redesign, restyle or alter the subject itself. Only create the surrounding scene, background, props, lighting and composition as described";
 
 type CompileResult = { ok: true; data: CompiledGeneration } | { ok: false; error: string };
 
@@ -128,6 +134,9 @@ export function compileGenerationRequest(
   const userDna = String(body.referenceStyleDna || "").trim().slice(0, 1500);
 
   if (body.mode === "pro") {
+    if (body.subjectUploadId) {
+      return { ok: false, error: "专业模式暂不支持上传主体图，请切换到普通模式" };
+    }
     const sceneSummary = String(body.proSceneSummary || "").trim().slice(0, 500);
     const regions = sanitizeRegions(body.layoutRegions);
     if (!sceneSummary && !regions.some((r) => r.content.trim())) {
@@ -153,7 +162,7 @@ export function compileGenerationRequest(
 
   const scene = db
     .prepare(
-      `SELECT id, name, prompt_hint, fields_json, prompt_template, style_dna_en
+      `SELECT id, name, prompt_hint, fields_json, prompt_template, style_dna_en, subject_mode, subject_prompt
        FROM material_collections
        WHERE id = ? AND industry = ? AND enabled = 1`
     )
@@ -165,6 +174,8 @@ export function compileGenerationRequest(
         fields_json: string;
         prompt_template: string;
         style_dna_en: string;
+        subject_mode: string;
+        subject_prompt: string;
       }
     | undefined;
 
@@ -180,22 +191,43 @@ export function compileGenerationRequest(
     if (preset) presetName = preset.name;
   }
 
+  // ---- Subject image ----
+  let subject: CompiledGeneration["subject"];
+  const subjectId = String(body.subjectUploadId || "");
+  if (subjectId) {
+    if (scene.subject_mode !== "optional" && scene.subject_mode !== "required") {
+      return { ok: false, error: "该场景不支持上传主体图" };
+    }
+    const up = db
+      .prepare("SELECT id, file_path, mime_type FROM user_uploads WHERE id = ? AND user_id = ?")
+      .get(subjectId, userId) as { id: string; file_path: string; mime_type: string } | undefined;
+    if (!up) return { ok: false, error: "主体图不存在或已被删除，请重新选择" };
+    subject = { uploadId: up.id, filePath: up.file_path, mimeType: up.mime_type };
+  } else if (scene.subject_mode === "required") {
+    return { ok: false, error: "该场景需要先上传主体图（商品 / 人物照片）" };
+  }
+
   const fields = parseSceneFields(scene.fields_json, scene.name, scene.prompt_hint);
   const resolved = resolveFieldValues(fields, body.fieldValues || {});
   if (!resolved.ok) return resolved;
 
   const base = renderTemplate(scene.prompt_template || defaultSceneTemplate(scene.name), fields, resolved.values);
-  const compiledPrompt = appendModifiers(
+  const withModifiers = appendModifiers(
     base,
     style.prompt_suffix,
     negativePrompt,
     userDna || scene.style_dna_en || undefined
   );
+  const compiledPrompt = subject
+    ? `${(scene.subject_prompt.trim() || DEFAULT_SUBJECT_PROMPT).replace(/[\s.,;，。；:]+$/u, "")}: ${withModifiers}`
+    : withModifiers;
 
   const summaryParts = fields
     .filter((f) => resolved.display[f.key])
     .map((f) => `${f.label.replace(/（可选）|\(可选\)/g, "")}：${resolved.display[f.key]}`);
-  const summaryZh = [scene.name, ...summaryParts].join("｜").slice(0, 600);
+  const summaryZh = [scene.name, ...(subject ? ["使用上传的主体图"] : []), ...summaryParts]
+    .join("｜")
+    .slice(0, 600);
 
   return {
     ok: true,
@@ -209,6 +241,7 @@ export function compileGenerationRequest(
       storedFieldValues: resolved.display,
       styleId: style.id,
       negativePrompt,
+      subject,
     },
   };
 }

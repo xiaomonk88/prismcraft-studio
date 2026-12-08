@@ -41,6 +41,7 @@ export async function GET() {
       modelId: r.model_id,
       tiers: QUALITY_ORDER.filter((q) => cfg.tiers[q].enabled).map((q) => ({ id: q, price: prices[q] })),
       actualRatios,
+      supportsEdit: cfg.supportsEdit,
     };
   });
 
