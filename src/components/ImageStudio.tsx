@@ -52,6 +52,7 @@ import { ASPECT_RATIOS } from "@/lib/styles";
 import { EMPTY_CATEGORY_CONFIG, filterAllowed, pickDefault } from "@/lib/category-config";
 import { ChangePasswordModal } from "./ChangePasswordModal";
 import { SubjectImagePanel } from "./SubjectImagePanel";
+import { AddTextPanel } from "./AddTextPanel";
 import { BillingModal } from "./BillingModal";
 import { IndustryForm } from "./IndustryForm";
 import { ProLayoutCanvas } from "./ProLayoutCanvas";
@@ -181,6 +182,9 @@ export function ImageStudio() {
   // "My uploads" and the one picked as subject image for the next generation
   const [uploads, setUploads] = useState<UserUpload[]>([]);
   const [subjectPref, setSubjectPref] = useState<string>("");
+  // Text to render in the image (product scenes)
+  const [addText, setAddText] = useState<string>("");
+  const [textPlacement, setTextPlacement] = useState<"product" | "scene">("product");
   const [catalogScenes, setCatalogScenes] = useState<CatalogScene[]>([]);
   const [dynamicLayoutPresets, setDynamicLayoutPresets] = useState<LayoutPreset[]>(LAYOUT_PRESETS);
   const [studioMode, setStudioMode] = useState<StudioMode>("standard");
@@ -447,6 +451,9 @@ export function ImageStudio() {
   const subjectUploadId =
     activeSubjectMode !== "none" && uploads.some((u) => u.id === subjectPref) ? subjectPref : "";
   const subjectExtraCredits = publicSettings.subjectExtraCredits || 0;
+  const showAddText = activeSubjectMode !== "none";
+  const effectiveAddText = showAddText ? addText.trim() : "";
+  const effectivePlacement: "product" | "scene" = subjectUploadId ? textPlacement : "scene";
   // With a subject image (or when the scene requires one) only edit-capable models can be used
   const needsEditModel = Boolean(subjectUploadId) || activeSubjectMode === "required";
   const availableModels = useMemo(
@@ -592,8 +599,12 @@ export function ImageStudio() {
     if (studioMode === "pro") {
       return compileLayoutPrompt(proSceneSummary, proRegions, aspectRatio).rawPrompt;
     }
-    return activePreset.id ? summarizeStandard(activePreset, fieldValues) : "";
-  }, [studioMode, proSceneSummary, proRegions, aspectRatio, activePreset, fieldValues]);
+    if (!activePreset.id) return "";
+    const base = summarizeStandard(activePreset, fieldValues);
+    return effectiveAddText
+      ? `${base}｜添加文字：${effectiveAddText}（${effectivePlacement === "product" ? "印在商品上" : "作为画面标题"}）`
+      : base;
+  }, [studioMode, proSceneSummary, proRegions, aspectRatio, activePreset, fieldValues, effectiveAddText, effectivePlacement]);
 
   /** The server compiles the final prompt; we only send ids and what the user entered. */
   const buildPayload = (): GenerateRequestPayload => ({
@@ -609,6 +620,8 @@ export function ImageStudio() {
     negativePrompt,
     referenceStyleDna: learnedStylePrompt.trim() || undefined,
     subjectUploadId: subjectUploadId || undefined,
+    addText: effectiveAddText || undefined,
+    textPlacement: effectiveAddText ? effectivePlacement : undefined,
     aspectRatio,
     quality,
     count,
@@ -740,7 +753,10 @@ export function ImageStudio() {
     } else {
       setStudioMode("standard");
       setActivePresetId(record.presetId);
-      setFieldValues({ ...record.fieldValues });
+      const { _addText, _textPlacement, ...plainValues } = record.fieldValues || {};
+      setFieldValues(plainValues);
+      setAddText(_addText || "");
+      if (_textPlacement === "product" || _textPlacement === "scene") setTextPlacement(_textPlacement);
     }
     setAspectRatio(record.aspectRatio);
     setQuality(record.quality);
@@ -1026,6 +1042,16 @@ export function ImageStudio() {
                 onSelect={setSubjectPref}
                 onUploaded={(u) => setUploads((prev) => [u, ...prev])}
                 onDeleted={(id) => setUploads((prev) => prev.filter((u) => u.id !== id))}
+              />
+            )}
+
+            {studioMode === "standard" && showAddText && (
+              <AddTextPanel
+                text={addText}
+                placement={textPlacement}
+                hasSubject={Boolean(subjectUploadId)}
+                onChangeText={setAddText}
+                onChangePlacement={setTextPlacement}
               />
             )}
 

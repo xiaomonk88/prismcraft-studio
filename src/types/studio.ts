@@ -222,6 +222,10 @@ export interface GenerateRequestPayload {
   referenceStyleDna?: string;
   /** Standard mode: user upload id used as the subject image (product / person to keep). */
   subjectUploadId?: string;
+  /** Text the user wants rendered in the image (kept verbatim). */
+  addText?: string;
+  /** "product" = printed on the subject (needs a subject image), "scene" = headline in the picture. */
+  textPlacement?: "product" | "scene";
   aspectRatio: AspectRatioId;
   quality: QualityLevel;
   count: number;

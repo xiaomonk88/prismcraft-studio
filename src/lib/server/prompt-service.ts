@@ -30,7 +30,46 @@ export interface CompiledGeneration {
 
 /** Prepended to the prompt when a subject image is attached, unless the scene defines its own. */
 export const DEFAULT_SUBJECT_PROMPT =
-  "Use the provided reference image as the exact main subject. Keep the subject's shape, proportions, colors, materials, logo and any printed text exactly identical to the reference; do not redesign, restyle or alter the subject itself. Only create the surrounding scene, background, props, lighting and composition as described";
+  "Use the provided reference image as the main subject. Keep the subject's shape, proportions, colors and materials identical to the reference, and keep any logo or printed text that is already on it unchanged; do not redesign or restyle the subject. Create the surrounding scene, background, props, lighting and composition as described";
+
+/** Allows the one subject change the user explicitly asked for. */
+const SUBJECT_TEXT_EXCEPTION =
+  "; the only permitted change to the subject is adding the requested text described below";
+
+export type TextPlacement = "product" | "scene";
+
+/**
+ * Phrases in templates / style DNA that forbid text. When the user explicitly asks for text
+ * they must not win over the request, so they are removed (watermarks stay forbidden).
+ */
+const NO_TEXT_PATTERNS: Array<[RegExp, string]> = [
+  [/\b(?:strictly\s+)?(?:no|without)\s+(?:any\s+)?(?:text|typography|lettering|letters|words|captions?)\s+(?:or|and|,)\s+(?:any\s+)?watermarks?\b/gi, "no watermark"],
+  [/\b(?:no|without)\s+watermarks?\s+(?:or|and|,)\s+(?:any\s+)?(?:text|typography|lettering|letters|words)\b/gi, "no watermark"],
+  [/\b(?:strictly\s+)?(?:no|without)\s+(?:any\s+)?(?:text|typography|lettering|letters|words|captions?)(?:\s+or\s+letters)?\b/gi, ""],
+  [/\btext[- ]free\b/gi, ""],
+  [/\bleave\s+the\s+copy\s+unrendered\b/gi, ""],
+];
+
+export function stripNoTextDirectives(text: string): string {
+  let out = text;
+  for (const [re, rep] of NO_TEXT_PATTERNS) out = out.replace(re, rep);
+  return out
+    .replace(/\s*,\s*(?=[,.;])/g, "")
+    .replace(/([,;])\s*([,;])/g, "$1")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([.,;])/g, "$1")
+    .replace(/([.,;])(?:\s*[.,;])+/g, "$1")
+    .replace(/^[\s.,;]+/, "")
+    .trim();
+}
+
+export function textDirective(text: string, placement: TextPlacement): string {
+  const exact = `exactly as written, character for character, without translating or changing it, clearly legible`;
+  return placement === "product"
+    ? `Print the text "${text}" on the product itself (its label or packaging) as clean, well-aligned brand lettering, ${exact}. This overrides any earlier instruction to avoid text`
+    : `Render the headline text "${text}" in the composition (not on the product), ${exact}, in clean commercial typography that suits the scene. This overrides any earlier instruction to avoid text`;
+}
 
 type CompileResult = { ok: true; data: CompiledGeneration } | { ok: false; error: string };
 
@@ -211,21 +250,35 @@ export function compileGenerationRequest(
   const resolved = resolveFieldValues(fields, body.fieldValues || {});
   if (!resolved.ok) return resolved;
 
-  const base = renderTemplate(scene.prompt_template || defaultSceneTemplate(scene.name), fields, resolved.values);
+  // ---- Text to add to the image (separate from the product description on purpose) ----
+  const addText = String(body.addText || "").replace(/["“”]/g, "").replace(/\s+/g, " ").trim().slice(0, 60);
+  const placement: TextPlacement = addText && subject && body.textPlacement === "product" ? "product" : "scene";
+  const noTextFilter = (t: string) => (addText ? stripNoTextDirectives(t) : t);
+
+  let base = noTextFilter(
+    renderTemplate(scene.prompt_template || defaultSceneTemplate(scene.name), fields, resolved.values)
+  );
+  if (addText) base = `${base.replace(/[\s.,;]+$/u, "")}. ${textDirective(addText, placement)}`;
+  const dna = userDna || scene.style_dna_en || "";
   const withModifiers = appendModifiers(
     base,
-    style.prompt_suffix,
+    noTextFilter(style.prompt_suffix),
     negativePrompt,
-    userDna || scene.style_dna_en || undefined
+    dna ? noTextFilter(dna) : undefined
   );
-  const compiledPrompt = subject
-    ? `${(scene.subject_prompt.trim() || DEFAULT_SUBJECT_PROMPT).replace(/[\s.,;，。；:]+$/u, "")}: ${withModifiers}`
-    : withModifiers;
+  const subjectHeader = subject
+    ? (scene.subject_prompt.trim() || DEFAULT_SUBJECT_PROMPT).replace(/[\s.,;，。；:]+$/u, "") +
+      (addText && placement === "product" ? SUBJECT_TEXT_EXCEPTION : "")
+    : "";
+  const compiledPrompt = subject ? `${subjectHeader}: ${withModifiers}` : withModifiers;
 
   const summaryParts = fields
     .filter((f) => resolved.display[f.key])
     .map((f) => `${f.label.replace(/（可选）|\(可选\)/g, "")}：${resolved.display[f.key]}`);
-  const summaryZh = [scene.name, ...(subject ? ["使用上传的主体图"] : []), ...summaryParts]
+  const textSummary = addText
+    ? [`添加文字：${addText}（${placement === "product" ? "印在商品上" : "作为画面标题"}）`]
+    : [];
+  const summaryZh = [scene.name, ...(subject ? ["使用上传的主体图"] : []), ...summaryParts, ...textSummary]
     .join("｜")
     .slice(0, 600);
 
@@ -238,7 +291,10 @@ export function compileGenerationRequest(
       summaryZh,
       presetId: body.userPresetId ? String(body.userPresetId) : scene.id,
       presetName,
-      storedFieldValues: resolved.display,
+      // _addText / _textPlacement let Remix restore the text settings
+      storedFieldValues: addText
+        ? { ...resolved.display, _addText: addText, _textPlacement: placement }
+        : resolved.display,
       styleId: style.id,
       negativePrompt,
       subject,
