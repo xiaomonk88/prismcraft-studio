@@ -2,6 +2,7 @@ import { connection, NextResponse } from "next/server";
 import type { AspectRatioId, PublicModelPricing } from "@/types/studio";
 import { getDb } from "@/lib/server/sqlite";
 import { parseParamConfig, QUALITY_ORDER, RATIO_ORDER, sizeToRatioLabel } from "@/lib/model-config";
+import { parseIndustryIds } from "@/lib/industry-scope";
 
 export async function GET() {
   // Admin edits must show up immediately: never prerender this at build time
@@ -10,7 +11,7 @@ export async function GET() {
   const rows = db
     .prepare(
       `SELECT m.id, m.display_name, m.model_id, m.price_standard, m.price_hd, m.price_ultra,
-              m.param_config_json, m.sort_order
+              m.param_config_json, m.industry_ids_json, m.sort_order
        FROM model_pricings m
        INNER JOIN api_channels c ON c.id = m.channel_id
        WHERE m.enabled = 1 AND c.enabled = 1
@@ -24,6 +25,7 @@ export async function GET() {
     price_hd: number;
     price_ultra: number;
     param_config_json: string;
+    industry_ids_json: string;
     sort_order: number;
   }>;
 
@@ -42,6 +44,7 @@ export async function GET() {
       tiers: QUALITY_ORDER.filter((q) => cfg.tiers[q].enabled).map((q) => ({ id: q, price: prices[q] })),
       actualRatios,
       supportsEdit: cfg.supportsEdit,
+      industryIds: parseIndustryIds(r.industry_ids_json),
     };
   });
 

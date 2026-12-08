@@ -57,6 +57,8 @@ export interface LayoutPreset {
   id: string;
   name: string;
   industry?: IndustryId;
+  /** Applicable industry category IDs; empty array means universal (all industries). */
+  industryIds?: string[];
   aspectRatio?: AspectRatioId;
   sceneHint: string;
   regions: Omit<LayoutRegion, "id">[];

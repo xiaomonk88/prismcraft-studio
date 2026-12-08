@@ -11,7 +11,7 @@ import { STYLE_PRESETS } from "@/lib/styles";
 const DATA_DIR = process.env.PRISMCRAFT_DATA_DIR || path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "prismcraft.db");
 
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 declare global {
   var __prismcraftSqlite: DatabaseSync | undefined;
@@ -473,6 +473,106 @@ function initSchema(db: DatabaseSync) {
     });
     db.prepare(
       "INSERT OR REPLACE INTO system_settings (key, value) VALUES ('seeded_layout_presets_v1', 'true')"
+    ).run();
+  }
+
+  // ---- v9: unified industry scope (industry_ids_json: [] = universal, [id...] = specific industries) ----
+  addColumnIfMissing(db, "material_collections", "industry_ids_json", "TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing(db, "style_presets", "industry_ids_json", "TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing(db, "layout_presets", "industry_ids_json", "TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing(db, "model_pricings", "industry_ids_json", "TEXT NOT NULL DEFAULT ''");
+
+  const scopeMigrated = db
+    .prepare("SELECT value FROM system_settings WHERE key = 'migrated_industry_scope_v9'")
+    .get() as { value: string } | undefined;
+
+  if (!scopeMigrated) {
+    // 1. Scenes: single industry -> [industry], empty -> []
+    const sceneRows = db
+      .prepare("SELECT id, industry, industry_ids_json FROM material_collections")
+      .all() as Array<{ id: string; industry: string; industry_ids_json: string }>;
+    const updScene = db.prepare("UPDATE material_collections SET industry_ids_json = ? WHERE id = ?");
+    for (const s of sceneRows) {
+      if (!s.industry_ids_json) {
+        const ids = s.industry && s.industry.trim() ? [s.industry.trim()] : [];
+        updScene.run(JSON.stringify(ids), s.id);
+      }
+    }
+
+    // 2. Layouts: single industry -> [industry], empty -> [] (universal)
+    const layoutRows = db
+      .prepare("SELECT id, industry, industry_ids_json FROM layout_presets")
+      .all() as Array<{ id: string; industry: string; industry_ids_json: string }>;
+    const updLayout = db.prepare("UPDATE layout_presets SET industry_ids_json = ? WHERE id = ?");
+    for (const l of layoutRows) {
+      if (!l.industry_ids_json) {
+        const ids = l.industry && l.industry.trim() ? [l.industry.trim()] : [];
+        updLayout.run(JSON.stringify(ids), l.id);
+      }
+    }
+
+    // 3. Reverse-migrate category allowedStyleIds / allowedModelIds onto style_presets & model_pricings
+    const activeCats = db
+      .prepare("SELECT id, config_json FROM industry_categories WHERE deleted_at IS NULL")
+      .all() as Array<{ id: string; config_json: string }>;
+    const catConfigs = activeCats.map((c) => {
+      let parsed: { allowedStyleIds?: string[]; allowedModelIds?: string[] } = {};
+      try {
+        parsed = c.config_json ? JSON.parse(c.config_json) : {};
+      } catch {
+        parsed = {};
+      }
+      return {
+        id: c.id,
+        allowedStyleIds: Array.isArray(parsed.allowedStyleIds) ? parsed.allowedStyleIds : [],
+        allowedModelIds: Array.isArray(parsed.allowedModelIds) ? parsed.allowedModelIds : [],
+      };
+    });
+
+    const styleRows = db
+      .prepare("SELECT id, industry_ids_json FROM style_presets")
+      .all() as Array<{ id: string; industry_ids_json: string }>;
+    const updStyle = db.prepare("UPDATE style_presets SET industry_ids_json = ? WHERE id = ?");
+    const hasStyleRestrictions = catConfigs.some((c) => c.allowedStyleIds.length > 0);
+    for (const st of styleRows) {
+      if (!st.industry_ids_json) {
+        if (st.id === "none" || !hasStyleRestrictions || catConfigs.length === 0) {
+          updStyle.run("[]", st.id);
+        } else {
+          const allowed = catConfigs
+            .filter((c) => c.allowedStyleIds.length === 0 || c.allowedStyleIds.includes(st.id))
+            .map((c) => c.id);
+          updStyle.run(
+            JSON.stringify(allowed.length === catConfigs.length ? [] : allowed),
+            st.id
+          );
+        }
+      }
+    }
+
+    const modelRows = db
+      .prepare("SELECT id, industry_ids_json FROM model_pricings")
+      .all() as Array<{ id: string; industry_ids_json: string }>;
+    const updModel = db.prepare("UPDATE model_pricings SET industry_ids_json = ? WHERE id = ?");
+    const hasModelRestrictions = catConfigs.some((c) => c.allowedModelIds.length > 0);
+    for (const m of modelRows) {
+      if (!m.industry_ids_json) {
+        if (!hasModelRestrictions || catConfigs.length === 0) {
+          updModel.run("[]", m.id);
+        } else {
+          const allowed = catConfigs
+            .filter((c) => c.allowedModelIds.length === 0 || c.allowedModelIds.includes(m.id))
+            .map((c) => c.id);
+          updModel.run(
+            JSON.stringify(allowed.length === catConfigs.length ? [] : allowed),
+            m.id
+          );
+        }
+      }
+    }
+
+    db.prepare(
+      "INSERT OR REPLACE INTO system_settings (key, value) VALUES ('migrated_industry_scope_v9', 'true')"
     ).run();
   }
 

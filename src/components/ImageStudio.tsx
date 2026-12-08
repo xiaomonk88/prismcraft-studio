@@ -50,6 +50,7 @@ import type {
 import { compileLayoutPrompt, LAYOUT_PRESETS, type LayoutPreset } from "@/lib/layout-presets";
 import { ASPECT_RATIOS } from "@/lib/styles";
 import { EMPTY_CATEGORY_CONFIG, filterAllowed, pickDefault } from "@/lib/category-config";
+import { matchesIndustry } from "@/lib/industry-scope";
 import { ChangePasswordModal } from "./ChangePasswordModal";
 import { SubjectImagePanel } from "./SubjectImagePanel";
 import { AddTextPanel } from "./AddTextPanel";
@@ -65,6 +66,7 @@ import { ImageLightbox } from "./ImageLightbox";
 interface CatalogScene {
   id: string;
   industry: string;
+  industryIds: string[];
   name: string;
   description: string;
   defaultAspectRatio: AspectRatioId;
@@ -119,6 +121,7 @@ function catalogSceneToPreset(s: CatalogScene): IndustryPreset {
   return {
     id: s.id,
     industry: s.industry,
+    industryIds: s.industryIds,
     name: s.name,
     description: s.description,
     defaultAspectRatio: s.defaultAspectRatio || "3:4",
@@ -231,7 +234,9 @@ export function ImageStudio() {
     return userPresets
       .map((p) => {
         const scene = byId.get(p.sceneId);
-        return scene && scene.industry === p.categoryId ? userPresetToPreset(p, scene) : null;
+        return scene && matchesIndustry(scene.industryIds, p.categoryId)
+          ? { ...userPresetToPreset(p, scene), industry: p.categoryId }
+          : null;
       })
       .filter((p): p is IndustryPreset => p !== null);
   }, [userPresets, catalogScenes]);
@@ -248,7 +253,10 @@ export function ImageStudio() {
   );
 
   const categoryLayoutPresets = useMemo(
-    () => dynamicLayoutPresets.filter((lp) => !lp.industry || lp.industry === industry),
+    () =>
+      dynamicLayoutPresets.filter((lp) =>
+        matchesIndustry(lp.industryIds ?? (lp.industry ? [lp.industry] : []), industry)
+      ),
     [dynamicLayoutPresets, industry]
   );
 
@@ -375,7 +383,7 @@ export function ImageStudio() {
         if (loadedCats.length > 0) {
           const initialCat = loadedCats[0].id;
           setIndustry(initialCat);
-          const firstScene = loadedScenes.find((s) => s.industry === initialCat);
+          const firstScene = loadedScenes.find((s) => matchesIndustry(s.industryIds, initialCat));
           if (firstScene) {
             applyPresetDefaults(catalogSceneToPreset(firstScene));
           }
@@ -412,7 +420,7 @@ export function ImageStudio() {
 
   const industryPresets = useMemo<IndustryPreset[]>(() => {
     const fromDb = catalogScenes
-      .filter((s) => s.industry === industry)
+      .filter((s) => matchesIndustry(s.industryIds, industry))
       .map(catalogSceneToPreset);
     const fromCustom = customPresets.filter((p) => p.industry === industry);
     return [...fromDb, ...fromCustom];
@@ -427,18 +435,18 @@ export function ImageStudio() {
   }, [industryPresets, activePresetId]);
   const activeSceneSubjectMode: SubjectMode = activePreset.subjectMode || "none";
 
-  // ---- Category-driven parameters (empty allow-list = everything allowed) ----
+  // ---- Category-driven parameters (scenes, styles, layouts & models use unified industryIds) ----
   const categoryConfig = useMemo(
     () => categories.find((c) => c.id === industry)?.config || EMPTY_CATEGORY_CONFIG,
     [categories, industry]
   );
   const categoryModels = useMemo(
-    () => filterAllowed(models, categoryConfig.allowedModelIds),
-    [models, categoryConfig]
+    () => models.filter((m) => matchesIndustry(m.industryIds, industry)),
+    [models, industry]
   );
   const categoryStyles = useMemo(
-    () => filterAllowed(styles, categoryConfig.allowedStyleIds),
-    [styles, categoryConfig]
+    () => styles.filter((s) => matchesIndustry(s.industryIds, industry)),
+    [styles, industry]
   );
   const categoryRatios = useMemo(
     () => filterAllowed(ASPECT_RATIOS, categoryConfig.allowedRatios),
@@ -512,7 +520,7 @@ export function ImageStudio() {
     if (nextCfg?.defaultStyleId) setStyleId(nextCfg.defaultStyleId);
     if (nextCfg?.defaultRatio) setAspectRatio(nextCfg.defaultRatio);
     const dbScenes = catalogScenes
-      .filter((s) => s.industry === nextIndustry)
+      .filter((s) => matchesIndustry(s.industryIds, nextIndustry))
       .map(catalogSceneToPreset);
     const customList = customPresets.filter((p) => p.industry === nextIndustry);
     const combined = [...dbScenes, ...customList];
@@ -529,8 +537,14 @@ export function ImageStudio() {
     }
 
     const matchedLayout =
-      dynamicLayoutPresets.find((lp) => lp.industry === nextIndustry) ||
-      dynamicLayoutPresets.find((lp) => !lp.industry);
+      dynamicLayoutPresets.find((lp) => {
+        const ids = lp.industryIds ?? (lp.industry ? [lp.industry] : []);
+        return ids.includes(nextIndustry);
+      }) ||
+      dynamicLayoutPresets.find((lp) => {
+        const ids = lp.industryIds ?? (lp.industry ? [lp.industry] : []);
+        return ids.length === 0;
+      });
     if (matchedLayout) {
       const now = Date.now();
       setProSceneSummary(matchedLayout.sceneHint);

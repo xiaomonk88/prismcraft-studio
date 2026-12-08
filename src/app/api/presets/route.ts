@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/server/auth";
 import { generateId, getDb } from "@/lib/server/sqlite";
+import { matchesIndustry, parseIndustryIds } from "@/lib/industry-scope";
 
 const MAX_PRESETS_PER_USER = 50;
 
@@ -67,10 +68,13 @@ export async function POST(request: NextRequest) {
     }
 
     const db = getDb();
+    const categoryId = String(body.categoryId || "");
     const scene = db
-      .prepare("SELECT id FROM material_collections WHERE id = ? AND industry = ? AND enabled = 1")
-      .get(String(body.sceneId || ""), String(body.categoryId || ""));
-    if (!scene) {
+      .prepare("SELECT id, industry, industry_ids_json FROM material_collections WHERE id = ? AND enabled = 1")
+      .get(String(body.sceneId || "")) as
+      | { id: string; industry: string; industry_ids_json: string }
+      | undefined;
+    if (!scene || !matchesIndustry(parseIndustryIds(scene.industry_ids_json, scene.industry), categoryId)) {
       return NextResponse.json({ error: "所选场景不存在或已停用" }, { status: 400 });
     }
 

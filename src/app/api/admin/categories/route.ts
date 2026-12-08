@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/server/auth";
 import { generateId, getDb } from "@/lib/server/sqlite";
 import { parseCategoryConfig } from "@/lib/category-config";
+import { matchesIndustry, parseIndustryIds } from "@/lib/industry-scope";
 
 export async function GET() {
   const auth = await requireAdmin();
@@ -12,8 +13,7 @@ export async function GET() {
   const db = getDb();
   const rows = db
     .prepare(
-      `SELECT c.id, c.name, c.short_name, c.description, c.icon, c.enabled, c.sort_order, c.created_at, c.config_json,
-              (SELECT COUNT(*) FROM material_collections m WHERE m.industry = c.id) as scene_count
+      `SELECT c.id, c.name, c.short_name, c.description, c.icon, c.enabled, c.sort_order, c.created_at, c.config_json
        FROM industry_categories c
        WHERE c.deleted_at IS NULL
        ORDER BY c.sort_order ASC, c.created_at ASC`
@@ -28,8 +28,25 @@ export async function GET() {
     sort_order: number;
     created_at: number;
     config_json: string;
-    scene_count: number;
   }>;
+
+  const sceneRows = db
+    .prepare("SELECT industry, industry_ids_json FROM material_collections")
+    .all() as Array<{ industry: string; industry_ids_json: string }>;
+  const styleRows = db
+    .prepare("SELECT industry_ids_json FROM style_presets")
+    .all() as Array<{ industry_ids_json: string }>;
+  const layoutRows = db
+    .prepare("SELECT industry, industry_ids_json FROM layout_presets")
+    .all() as Array<{ industry: string; industry_ids_json: string }>;
+  const modelRows = db
+    .prepare("SELECT industry_ids_json FROM model_pricings")
+    .all() as Array<{ industry_ids_json: string }>;
+
+  const sceneScopes = sceneRows.map((r) => parseIndustryIds(r.industry_ids_json, r.industry));
+  const styleScopes = styleRows.map((r) => parseIndustryIds(r.industry_ids_json));
+  const layoutScopes = layoutRows.map((r) => parseIndustryIds(r.industry_ids_json, r.industry));
+  const modelScopes = modelRows.map((r) => parseIndustryIds(r.industry_ids_json));
 
   return NextResponse.json({
     categories: rows.map((r) => ({
@@ -40,7 +57,10 @@ export async function GET() {
       icon: r.icon,
       enabled: r.enabled === 1,
       sortOrder: r.sort_order,
-      sceneCount: r.scene_count,
+      sceneCount: sceneScopes.filter((s) => matchesIndustry(s, r.id)).length,
+      styleCount: styleScopes.filter((s) => matchesIndustry(s, r.id)).length,
+      layoutCount: layoutScopes.filter((s) => matchesIndustry(s, r.id)).length,
+      modelCount: modelScopes.filter((s) => matchesIndustry(s, r.id)).length,
       createdAt: r.created_at,
       config: parseCategoryConfig(r.config_json),
     })),

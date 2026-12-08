@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/server/auth";
 import { generateId, getDb } from "@/lib/server/sqlite";
 import type { LayoutRegion } from "@/types/studio";
+import { parseIndustryIds, sanitizeIndustryIds } from "@/lib/industry-scope";
 
 export async function GET() {
   const auth = await requireAdmin();
@@ -12,7 +13,7 @@ export async function GET() {
   const db = getDb();
   const rows = db
     .prepare(
-      `SELECT id, name, industry, aspect_ratio, scene_hint, regions_json, enabled, sort_order, created_at
+      `SELECT id, name, industry, industry_ids_json, aspect_ratio, scene_hint, regions_json, enabled, sort_order, created_at
        FROM layout_presets
        ORDER BY sort_order ASC, created_at DESC`
     )
@@ -20,6 +21,7 @@ export async function GET() {
     id: string;
     name: string;
     industry: string;
+    industry_ids_json: string;
     aspect_ratio: string;
     scene_hint: string;
     regions_json: string;
@@ -36,10 +38,12 @@ export async function GET() {
       } catch {
         regions = [];
       }
+      const industryIds = parseIndustryIds(r.industry_ids_json, r.industry);
       return {
         id: r.id,
         name: r.name,
-        industry: r.industry,
+        industry: industryIds[0] || "",
+        industryIds,
         aspectRatio: r.aspect_ratio,
         sceneHint: r.scene_hint,
         regions,
@@ -61,6 +65,7 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as {
       name?: string;
       industry?: string;
+      industryIds?: string[];
       aspectRatio?: string;
       sceneHint?: string;
       regions?: Array<Omit<LayoutRegion, "id"> & { id?: string }>;
@@ -83,16 +88,24 @@ export async function POST(request: NextRequest) {
         }))
       : [];
 
+    const industryIds =
+      body.industryIds !== undefined
+        ? sanitizeIndustryIds(body.industryIds)
+        : body.industry?.trim()
+          ? [body.industry.trim()]
+          : [];
+
     const id = generateId("lay");
     const db = getDb();
     db.prepare(
       `INSERT INTO layout_presets
-        (id, name, industry, aspect_ratio, scene_hint, regions_json, enabled, sort_order, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`
+        (id, name, industry, industry_ids_json, aspect_ratio, scene_hint, regions_json, enabled, sort_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
     ).run(
       id,
       name,
-      body.industry?.trim() || "",
+      industryIds[0] || "",
+      JSON.stringify(industryIds),
       body.aspectRatio?.trim() || "3:4",
       body.sceneHint?.trim() || "",
       JSON.stringify(cleanRegions),
@@ -120,6 +133,7 @@ export async function PATCH(request: NextRequest) {
       id?: string;
       name?: string;
       industry?: string;
+      industryIds?: string[];
       aspectRatio?: string;
       sceneHint?: string;
       regions?: Array<Omit<LayoutRegion, "id"> & { id?: string }>;
@@ -153,13 +167,23 @@ export async function PATCH(request: NextRequest) {
         )
       : existing.regions_json;
 
+    const nextIndustryIds =
+      body.industryIds !== undefined
+        ? sanitizeIndustryIds(body.industryIds)
+        : body.industry !== undefined
+          ? body.industry.trim()
+            ? [body.industry.trim()]
+            : []
+          : parseIndustryIds(existing.industry_ids_json, String(existing.industry || ""));
+
     db.prepare(
       `UPDATE layout_presets
-       SET name = ?, industry = ?, aspect_ratio = ?, scene_hint = ?, regions_json = ?, enabled = ?, sort_order = ?
+       SET name = ?, industry = ?, industry_ids_json = ?, aspect_ratio = ?, scene_hint = ?, regions_json = ?, enabled = ?, sort_order = ?
        WHERE id = ?`
     ).run(
       body.name?.trim() || existing.name,
-      body.industry !== undefined ? body.industry.trim() : existing.industry,
+      nextIndustryIds[0] || "",
+      JSON.stringify(nextIndustryIds),
       body.aspectRatio?.trim() || existing.aspect_ratio,
       body.sceneHint !== undefined ? body.sceneHint.trim() : existing.scene_hint,
       regionsJson,

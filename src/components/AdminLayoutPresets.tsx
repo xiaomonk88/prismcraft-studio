@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Grid3X3,
   Loader2,
@@ -10,11 +10,18 @@ import {
 } from "lucide-react";
 import type { AspectRatioId, IndustryCategory, LayoutRegion } from "@/types/studio";
 import { ProLayoutCanvas } from "./ProLayoutCanvas";
+import {
+  IndustryFilterBar,
+  IndustryScopeBadges,
+  IndustryScopeSelector,
+  matchesAdminIndustryFilter,
+} from "./IndustryScopeSelector";
 
 interface AdminLayoutRow {
   id: string;
   name: string;
   industry: string;
+  industryIds: string[];
   aspectRatio: AspectRatioId;
   sceneHint: string;
   regions: Omit<LayoutRegion, "id">[];
@@ -25,21 +32,24 @@ interface AdminLayoutRow {
 interface AdminLayoutPresetsProps {
   onNotify: (msg: string) => void;
   onCountChange?: (count: number) => void;
+  initialIndustryFilter?: string;
 }
 
 export function AdminLayoutPresets({
   onNotify,
   onCountChange,
+  initialIndustryFilter = "all",
 }: AdminLayoutPresetsProps) {
   const [layouts, setLayouts] = useState<AdminLayoutRow[]>([]);
   const [categories, setCategories] = useState<IndustryCategory[]>([]);
+  const [industryFilter, setIndustryFilter] = useState<string>(initialIndustryFilter);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Active editor state
   const [editName, setEditName] = useState("");
-  const [editIndustry, setEditIndustry] = useState("");
+  const [editIndustryIds, setEditIndustryIds] = useState<string[]>([]);
   const [editRatio, setEditRatio] = useState<AspectRatioId>("3:4");
   const [editSceneHint, setEditSceneHint] = useState("");
   const [editRegions, setEditRegions] = useState<LayoutRegion[]>([]);
@@ -74,12 +84,18 @@ export function AdminLayoutPresets({
     loadAll();
   }, [loadAll]);
 
-  const activeLayout = layouts.find((l) => l.id === selectedId) || null;
+  const filteredLayouts = useMemo(
+    () => layouts.filter((l) => matchesAdminIndustryFilter(l.industryIds || [], industryFilter)),
+    [layouts, industryFilter]
+  );
+
+  const activeLayout =
+    filteredLayouts.find((l) => l.id === selectedId) || filteredLayouts[0] || null;
 
   useEffect(() => {
     if (!activeLayout) return;
     setEditName(activeLayout.name);
-    setEditIndustry(activeLayout.industry || "");
+    setEditIndustryIds(activeLayout.industryIds || []);
     setEditRatio((activeLayout.aspectRatio as AspectRatioId) || "3:4");
     setEditSceneHint(activeLayout.sceneHint || "");
     setEditRegions(
@@ -91,12 +107,14 @@ export function AdminLayoutPresets({
   }, [activeLayout]);
 
   const handleCreateNew = async () => {
+    const initialIds =
+      industryFilter !== "all" && industryFilter !== "universal" ? [industryFilter] : [];
     const res = await fetch("/api/admin/layouts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: `新构图预设 ${layouts.length + 1}`,
-        industry: "",
+        industryIds: initialIds,
         aspectRatio: "3:4",
         sceneHint: "高质感商业视觉摄影，构图平衡清晰",
         regions: [
@@ -137,7 +155,7 @@ export function AdminLayoutPresets({
         body: JSON.stringify({
           id: activeLayout.id,
           name: editName.trim() || activeLayout.name,
-          industry: editIndustry,
+          industryIds: editIndustryIds,
           aspectRatio: editRatio,
           sceneHint: editSceneHint,
           regions: editRegions,
@@ -178,32 +196,33 @@ export function AdminLayoutPresets({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-100 bg-white px-5 py-3.5 shadow-xs">
+        <IndustryFilterBar
+          categories={categories}
+          value={industryFilter}
+          onChange={setIndustryFilter}
+        />
+        <button
+          type="button"
+          onClick={handleCreateNew}
+          className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:from-teal-600 hover:to-sky-600"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          新建预设
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
       {/* Left List */}
       <div className="space-y-3 xl:col-span-4">
-        <div className="flex items-center justify-between rounded-2xl border border-teal-100 bg-white px-4 py-3.5 shadow-xs">
-          <span className="text-sm font-bold text-slate-800">
-            构图预设列表 ({layouts.length})
-          </span>
-          <button
-            type="button"
-            onClick={handleCreateNew}
-            className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:from-teal-600 hover:to-sky-600"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            新建预设
-          </button>
-        </div>
-
-        {layouts.length === 0 ? (
+        {filteredLayouts.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-teal-200 bg-white py-12 text-center text-xs text-slate-400">
-            暂无构图预设，点击上方「新建预设」添加
+            当前筛选下暂无构图预设
           </div>
         ) : (
-          layouts.map((l) => {
-            const active = l.id === selectedId;
-            const catName =
-              categories.find((c) => c.id === l.industry)?.shortName || "全行业通用";
+          filteredLayouts.map((l) => {
+            const active = l.id === activeLayout?.id;
             return (
               <div
                 key={l.id}
@@ -234,11 +253,11 @@ export function AdminLayoutPresets({
                     {l.enabled ? "已启用" : "已停用"}
                   </span>
                 </div>
-                <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-500">
+                  <IndustryScopeBadges industryIds={l.industryIds || []} categories={categories} />
                   <span>
-                    {catName} · {l.aspectRatio}
+                    {l.aspectRatio} · {l.regions.length} 区域
                   </span>
-                  <span>{l.regions.length} 个构图区域</span>
                 </div>
               </div>
             );
@@ -286,7 +305,7 @@ export function AdminLayoutPresets({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-4">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">
                   构图预设名称
@@ -298,24 +317,12 @@ export function AdminLayoutPresets({
                   className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-3.5 py-2 text-sm outline-none focus:border-teal-400 focus:bg-white"
                 />
               </div>
+              <IndustryScopeSelector
+                categories={categories}
+                value={editIndustryIds}
+                onChange={setEditIndustryIds}
+              />
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  关联行业
-                </label>
-                <select
-                  value={editIndustry}
-                  onChange={(e) => setEditIndustry(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-3.5 py-2 text-sm outline-none focus:border-teal-400 focus:bg-white"
-                >
-                  <option value="">全行业通用</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-semibold text-slate-600">
                   默认整体画面基调 / 场景总述
                 </label>
@@ -344,6 +351,7 @@ export function AdminLayoutPresets({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

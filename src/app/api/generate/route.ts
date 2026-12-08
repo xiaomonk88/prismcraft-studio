@@ -6,7 +6,7 @@ import { generateId, getDb, getSystemSettings } from "@/lib/server/sqlite";
 import { ensureTaskSweeper, runGenerationTask } from "@/lib/server/generation";
 import { compileGenerationRequest } from "@/lib/server/prompt-service";
 import { parseParamConfig, RATIO_ORDER } from "@/lib/model-config";
-import { isAllowed } from "@/lib/category-config";
+import { matchesIndustry, parseIndustryIds } from "@/lib/industry-scope";
 
 const MAX_CONCURRENT_TASKS_PER_USER = 5;
 
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     const pricing = db
       .prepare(
         `SELECT m.id, m.display_name, m.model_id, m.price_standard, m.price_hd, m.price_ultra, m.enabled as m_enabled,
-                m.param_config_json, c.base_url, c.encrypted_api_key, c.chat_model, c.enabled as c_enabled
+                m.param_config_json, m.industry_ids_json, c.base_url, c.encrypted_api_key, c.chat_model, c.enabled as c_enabled
          FROM model_pricings m
          INNER JOIN api_channels c ON c.id = m.channel_id
          WHERE m.id = ?`
@@ -49,6 +49,7 @@ export async function POST(request: NextRequest) {
           price_ultra: number;
           m_enabled: number;
           param_config_json: string;
+          industry_ids_json: string;
           base_url: string;
           encrypted_api_key: string;
           chat_model: string;
@@ -78,7 +79,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: compiled.error }, { status: 400 });
     }
     const c = compiled.data;
-    if (!isAllowed(c.categoryConfig.allowedModelIds, pricing.id)) {
+    if (!matchesIndustry(parseIndustryIds(pricing.industry_ids_json), c.categoryId)) {
       return NextResponse.json(
         { error: "该类目不支持此模型" },
         { status: 400 }

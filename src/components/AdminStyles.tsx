@@ -1,21 +1,43 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, Loader2, Pencil, Plus, Power, Trash2, X } from "lucide-react";
+import {
+  IndustryFilterBar,
+  IndustryScopeBadges,
+  IndustryScopeSelector,
+  matchesAdminIndustryFilter,
+  type SimpleCategory,
+} from "./IndustryScopeSelector";
 
 interface StyleRow {
   id: string;
   name: string;
   description: string;
   promptSuffix: string;
+  industryIds: string[];
   enabled: boolean;
   sortOrder: number;
 }
 
-const EMPTY = { name: "", description: "", promptSuffix: "", sortOrder: 100 };
+const EMPTY = {
+  name: "",
+  description: "",
+  promptSuffix: "",
+  industryIds: [] as string[],
+  sortOrder: 100,
+};
 
-export function AdminStyles({ onNotify }: { onNotify: (msg: string) => void }) {
+export function AdminStyles({
+  onNotify,
+  initialIndustryFilter = "all",
+}: {
+  onNotify: (msg: string) => void;
+  initialIndustryFilter?: string;
+}) {
   const [styles, setStyles] = useState<StyleRow[]>([]);
+  const [categories, setCategories] = useState<SimpleCategory[]>([]);
+  const [industryFilter, setIndustryFilter] = useState(initialIndustryFilter);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<StyleRow | "new" | null>(null);
   const [form, setForm] = useState(EMPTY);
@@ -23,19 +45,26 @@ export function AdminStyles({ onNotify }: { onNotify: (msg: string) => void }) {
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/admin/styles");
-    const data = await res.json();
-    setStyles(data.styles || []);
+    const [stRes, catRes] = await Promise.all([
+      fetch("/api/admin/styles"),
+      fetch("/api/admin/categories"),
+    ]);
+    const [stData, catData] = await Promise.all([stRes.json(), catRes.json()]);
+    setStyles(stData.styles || []);
+    setCategories(catData.categories || []);
     setLoading(false);
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/admin/styles")
-      .then((r) => r.json())
-      .then((data) => {
+    Promise.all([
+      fetch("/api/admin/styles").then((r) => r.json()),
+      fetch("/api/admin/categories").then((r) => r.json()),
+    ])
+      .then(([stData, catData]) => {
         if (cancelled) return;
-        setStyles(data.styles || []);
+        setStyles(stData.styles || []);
+        setCategories(catData.categories || []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -44,13 +73,28 @@ export function AdminStyles({ onNotify }: { onNotify: (msg: string) => void }) {
     };
   }, []);
 
+  const filteredStyles = useMemo(
+    () => styles.filter((st) => matchesAdminIndustryFilter(st.industryIds || [], industryFilter)),
+    [styles, industryFilter]
+  );
+
   const openEdit = (st: StyleRow | "new") => {
     setError(null);
     setEditing(st);
     setForm(
       st === "new"
-        ? EMPTY
-        : { name: st.name, description: st.description, promptSuffix: st.promptSuffix, sortOrder: st.sortOrder }
+        ? {
+            ...EMPTY,
+            industryIds:
+              industryFilter !== "all" && industryFilter !== "universal" ? [industryFilter] : [],
+          }
+        : {
+            name: st.name,
+            description: st.description,
+            promptSuffix: st.promptSuffix,
+            industryIds: st.industryIds || [],
+            sortOrder: st.sortOrder,
+          }
     );
   };
 
@@ -93,7 +137,7 @@ export function AdminStyles({ onNotify }: { onNotify: (msg: string) => void }) {
   };
 
   const handleDelete = async (st: StyleRow) => {
-    if (!window.confirm(`确定删除风格「${st.name}」吗？已生成的作品不受影响；各类目里对它的勾选会被一并移除。`)) return;
+    if (!window.confirm(`确定删除风格「${st.name}」吗？已生成的作品不受影响。`)) return;
     try {
       await send("DELETE", undefined, `?id=${encodeURIComponent(st.id)}`);
       onNotify(`已删除「${st.name}」`);
@@ -108,10 +152,12 @@ export function AdminStyles({ onNotify }: { onNotify: (msg: string) => void }) {
 
   return (
     <div className="rounded-3xl border border-teal-100 bg-white shadow-xs">
-      <div className="flex items-center justify-between border-b border-teal-50 px-6 py-4">
-        <p className="text-xs text-slate-500">
-          英文提示词仅服务器使用，前台不可见
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-teal-50 px-6 py-4">
+        <IndustryFilterBar
+          categories={categories}
+          value={industryFilter}
+          onChange={setIndustryFilter}
+        />
         <button
           onClick={() => openEdit("new")}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 px-4 py-2 text-xs font-semibold text-white"
@@ -130,6 +176,7 @@ export function AdminStyles({ onNotify }: { onNotify: (msg: string) => void }) {
           <thead className="border-b border-teal-100 bg-[#f7fbfa] text-xs font-semibold text-slate-500">
             <tr>
               <th className="px-6 py-3">名称</th>
+              <th className="px-6 py-3">适用行业</th>
               <th className="px-6 py-3">英文提示词</th>
               <th className="px-6 py-3">排序</th>
               <th className="px-6 py-3">状态</th>
@@ -137,11 +184,14 @@ export function AdminStyles({ onNotify }: { onNotify: (msg: string) => void }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {styles.map((st) => (
+            {filteredStyles.map((st) => (
               <tr key={st.id} className="hover:bg-[#f9fdfc]">
                 <td className="px-6 py-3">
                   <div className="font-semibold text-slate-900">{st.name}</div>
                   <div className="text-xs text-slate-500">{st.description}</div>
+                </td>
+                <td className="px-6 py-3">
+                  <IndustryScopeBadges industryIds={st.industryIds || []} categories={categories} />
                 </td>
                 <td className="max-w-md px-6 py-3">
                   <div className="line-clamp-2 font-mono text-[11px] text-slate-500">
@@ -181,6 +231,13 @@ export function AdminStyles({ onNotify }: { onNotify: (msg: string) => void }) {
                 </td>
               </tr>
             ))}
+            {filteredStyles.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-6 py-12 text-center text-xs text-slate-400">
+                  当前筛选下暂无视觉风格
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       )}
@@ -204,6 +261,17 @@ export function AdminStyles({ onNotify }: { onNotify: (msg: string) => void }) {
                 <input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) || 0 })} className={`${input} font-mono`} />
               </label>
             </div>
+            <IndustryScopeSelector
+              categories={categories}
+              value={editing !== "new" && editing.id === "none" ? [] : form.industryIds}
+              onChange={(next) => setForm({ ...form, industryIds: next })}
+              disabled={editing !== "new" && editing.id === "none"}
+              hint={
+                editing !== "new" && editing.id === "none"
+                  ? "「无额外风格」固定为全部行业通用"
+                  : undefined
+              }
+            />
             <label className="block text-xs font-semibold text-slate-600">
               简介（鼠标悬停时显示）
               <input maxLength={60} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={input} />

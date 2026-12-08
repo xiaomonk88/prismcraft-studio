@@ -9,6 +9,7 @@ import { appendModifiers, renderTemplate } from "@/lib/prompt-compiler";
 import { compileLayoutPrompt } from "@/lib/layout-presets";
 import { defaultSceneTemplate, parseSceneFields } from "@/lib/scene";
 import { isAllowed, parseCategoryConfig, type CategoryConfig } from "@/lib/category-config";
+import { matchesIndustry, parseIndustryIds } from "@/lib/industry-scope";
 import { getDb } from "./sqlite";
 
 export interface CompiledGeneration {
@@ -160,12 +161,12 @@ export function compileGenerationRequest(
 
   const requestedStyle = String(body.styleId || "none");
   const style = db
-    .prepare("SELECT id, prompt_suffix FROM style_presets WHERE id = ? AND enabled = 1")
-    .get(requestedStyle) as { id: string; prompt_suffix: string } | undefined;
+    .prepare("SELECT id, prompt_suffix, industry_ids_json FROM style_presets WHERE id = ? AND enabled = 1")
+    .get(requestedStyle) as { id: string; prompt_suffix: string; industry_ids_json: string } | undefined;
   if (!style) {
     return { ok: false, error: "风格已下架，请刷新页面" };
   }
-  if (!isAllowed(categoryConfig.allowedStyleIds, style.id)) {
+  if (!matchesIndustry(parseIndustryIds(style.industry_ids_json), categoryId)) {
     return { ok: false, error: "该类目不支持此风格" };
   }
 
@@ -201,13 +202,15 @@ export function compileGenerationRequest(
 
   const scene = db
     .prepare(
-      `SELECT id, name, prompt_hint, fields_json, prompt_template, style_dna_en, subject_mode, subject_prompt
+      `SELECT id, industry, industry_ids_json, name, prompt_hint, fields_json, prompt_template, style_dna_en, subject_mode, subject_prompt
        FROM material_collections
-       WHERE id = ? AND industry = ? AND enabled = 1`
+       WHERE id = ? AND enabled = 1`
     )
-    .get(String(body.sceneId || ""), categoryId) as
+    .get(String(body.sceneId || "")) as
     | {
         id: string;
+        industry: string;
+        industry_ids_json: string;
         name: string;
         prompt_hint: string;
         fields_json: string;
@@ -218,7 +221,7 @@ export function compileGenerationRequest(
       }
     | undefined;
 
-  if (!scene) {
+  if (!scene || !matchesIndustry(parseIndustryIds(scene.industry_ids_json, scene.industry), categoryId)) {
     return { ok: false, error: "场景已停用，请刷新页面" };
   }
 

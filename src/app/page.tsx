@@ -19,6 +19,7 @@ import {
 import { getCurrentUser } from "@/lib/server/auth";
 import { getDb, getSystemSettings } from "@/lib/server/sqlite";
 import { CATEGORY_COVERS, GALLERY_KEYS, SHOWCASE, type ShowcaseImage } from "@/lib/showcase";
+import { matchesIndustry, parseIndustryIds } from "@/lib/industry-scope";
 
 // Categories, settings and login state are read per request (never baked in at build time)
 export const instant = false;
@@ -64,16 +65,25 @@ export default async function HomePage() {
   const [user, settings] = await Promise.all([getCurrentUser(), Promise.resolve(getSystemSettings())]);
 
   const db = getDb();
-  const categories = db
+  const rawCategories = db
     .prepare(
-      `SELECT c.id, c.name, c.description,
-              (SELECT COUNT(*) FROM material_collections m WHERE m.industry = c.id AND m.enabled = 1) as scene_count
+      `SELECT c.id, c.name, c.description
        FROM industry_categories c
        WHERE c.enabled = 1 AND c.deleted_at IS NULL AND c.id != 'freeform'
        ORDER BY c.sort_order ASC, c.created_at ASC
        LIMIT 8`
     )
-    .all() as Array<{ id: string; name: string; description: string; scene_count: number }>;
+    .all() as Array<{ id: string; name: string; description: string }>;
+
+  const enabledScenes = db
+    .prepare("SELECT industry, industry_ids_json FROM material_collections WHERE enabled = 1")
+    .all() as Array<{ industry: string; industry_ids_json: string }>;
+  const sceneScopes = enabledScenes.map((m) => parseIndustryIds(m.industry_ids_json, m.industry));
+
+  const categories = rawCategories.map((c) => ({
+    ...c,
+    scene_count: sceneScopes.filter((s) => matchesIndustry(s, c.id)).length,
+  }));
 
   const siteName = settings.site_name || "PrismCraft Studio";
   const allowRegister = settings.allow_register === "true";

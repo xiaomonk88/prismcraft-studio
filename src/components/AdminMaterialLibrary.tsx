@@ -8,11 +8,8 @@ import {
   Globe,
   ImagePlus,
   Loader2,
-  Pencil,
   Plus,
-  Power,
   Save,
-  SlidersHorizontal,
   Sparkles,
   Star,
   Trash2,
@@ -21,7 +18,12 @@ import {
 import type { AspectRatioId, IndustryCategory, IndustryField, SubjectMode } from "@/types/studio";
 import { AdminSceneSubjectConfig } from "./AdminSceneSubjectConfig";
 import { AdminSceneTemplateEditor } from "./AdminSceneTemplateEditor";
-import { AdminCategoryConfigModal } from "./AdminCategoryConfigModal";
+import {
+  IndustryFilterBar,
+  IndustryScopeBadges,
+  IndustryScopeSelector,
+  matchesAdminIndustryFilter,
+} from "./IndustryScopeSelector";
 import { ASPECT_RATIOS } from "@/lib/styles";
 
 interface MaterialItemRow {
@@ -39,6 +41,7 @@ interface AdminCategoryRow extends IndustryCategory {
 export interface MaterialCollectionRow {
   id: string;
   industry: string;
+  industryIds: string[];
   name: string;
   description: string;
   defaultAspectRatio: AspectRatioId;
@@ -62,20 +65,8 @@ export interface MaterialCollectionRow {
 interface AdminMaterialLibraryProps {
   onNotify: (msg: string) => void;
   onCountChange?: (count: number) => void;
+  initialIndustryFilter?: string;
 }
-
-const ICON_OPTIONS = [
-  { id: "shopping-bag", label: "购物袋（电商）" },
-  { id: "trending-up", label: "增长趋势（自媒体）" },
-  { id: "palette", label: "调色盘（UI/设计）" },
-  { id: "compass", label: "指南针（旅游）" },
-  { id: "sparkles", label: "星芒（通用/创意）" },
-  { id: "utensils", label: "餐饮美食" },
-  { id: "home", label: "房产家装" },
-  { id: "camera", label: "摄影写真" },
-  { id: "briefcase", label: "商务办公" },
-  { id: "graduation-cap", label: "教育培训" },
-];
 
 async function compressFile(file: File, maxDim = 1024): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -106,31 +97,21 @@ async function compressFile(file: File, maxDim = 1024): Promise<string> {
 export function AdminMaterialLibrary({
   onNotify,
   onCountChange,
+  initialIndustryFilter = "all",
 }: AdminMaterialLibraryProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [categories, setCategories] = useState<AdminCategoryRow[]>([]);
   const [collections, setCollections] = useState<MaterialCollectionRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [industryFilter, setIndustryFilter] = useState<string>("all");
+  const [industryFilter, setIndustryFilter] = useState<string>(initialIndustryFilter);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  // Modals
-  const [catModalOpen, setCatModalOpen] = useState(false);
-  const [configCat, setConfigCat] = useState<AdminCategoryRow | null>(null);
   // Bumped after each template save so the editor reloads from the server state
   const [templateVersion, setTemplateVersion] = useState(0);
-  const [editingCatId, setEditingCatId] = useState<string | null>(null);
-  const [catForm, setCatForm] = useState({
-    name: "",
-    shortName: "",
-    description: "",
-    icon: "sparkles",
-    sortOrder: 60,
-  });
 
   const [createSceneOpen, setCreateSceneOpen] = useState(false);
   const [newScene, setNewScene] = useState({
-    industry: "travel",
+    industryIds: [] as string[],
     name: "",
     description: "",
     defaultAspectRatio: "3:4" as AspectRatioId,
@@ -148,6 +129,7 @@ export function AdminMaterialLibrary({
 
   // Editable fields for active scene
   const [editName, setEditName] = useState("");
+  const [editIndustryIds, setEditIndustryIds] = useState<string[]>([]);
   const [editDesc, setEditDesc] = useState("");
   const [editRatio, setEditRatio] = useState<AspectRatioId>("3:4");
   const [editSummaryZh, setEditSummaryZh] = useState("");
@@ -173,15 +155,6 @@ export function AdminMaterialLibrary({
 
       if (Array.isArray(catData.categories)) {
         setCategories(catData.categories);
-        if (catData.categories[0]) {
-          setNewScene((prev) => ({
-            ...prev,
-            industry:
-              catData.categories.some((c: AdminCategoryRow) => c.id === prev.industry)
-                ? prev.industry
-                : catData.categories[0].id,
-          }));
-        }
       }
       if (Array.isArray(matData.collections)) {
         setCollections(matData.collections);
@@ -202,11 +175,9 @@ export function AdminMaterialLibrary({
     loadData();
   }, [loadData]);
 
-  const catMap = new Map(categories.map((c) => [c.id, c]));
-  const filteredScenes =
-    industryFilter === "all"
-      ? collections
-      : collections.filter((c) => c.industry === industryFilter);
+  const filteredScenes = collections.filter((c) =>
+    matchesAdminIndustryFilter(c.industryIds || [], industryFilter)
+  );
 
   const activeScene =
     filteredScenes.find((c) => c.id === selectedId) || filteredScenes[0] || null;
@@ -215,6 +186,7 @@ export function AdminMaterialLibrary({
     if (activeScene) {
       setSelectedId(activeScene.id);
       setEditName(activeScene.name);
+      setEditIndustryIds(activeScene.industryIds || []);
       setEditDesc(activeScene.description || "");
       setEditRatio((activeScene.defaultAspectRatio as AspectRatioId) || "3:4");
       setEditSummaryZh(activeScene.styleSummaryZh || "");
@@ -225,59 +197,13 @@ export function AdminMaterialLibrary({
   }, [
     activeScene?.id,
     activeScene?.name,
+    activeScene?.industryIds,
     activeScene?.description,
     activeScene?.defaultAspectRatio,
     activeScene?.styleSummaryZh,
     activeScene?.styleDnaEn,
     activeScene?.promptHint,
   ]);
-
-  // ==================== CATEGORY ACTIONS ====================
-  const handleSaveCategory = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    const isEdit = Boolean(editingCatId);
-    const res = await fetch("/api/admin/categories", {
-      method: isEdit ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(isEdit ? { id: editingCatId, ...catForm } : catForm),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setErrorMsg(data.error || "保存行业类目失败");
-      return;
-    }
-    setCatModalOpen(false);
-    setEditingCatId(null);
-    onNotify(isEdit ? "已更新行业类目" : "已新增行业类目");
-    await loadData();
-  };
-
-  const handleToggleCategory = async (cat: AdminCategoryRow) => {
-    await fetch("/api/admin/categories", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: cat.id, enabled: !cat.enabled }),
-    });
-    onNotify(cat.enabled ? `已停用「${cat.name}」（前台同步隐藏）` : `已启用「${cat.name}」`);
-    await loadData();
-  };
-
-  const handleDeleteCategory = async (cat: AdminCategoryRow) => {
-    if (
-      !window.confirm(
-        `确定删除类目「${cat.name}」吗？
-
-删除后该类目及其 ${cat.sceneCount} 个细分场景将从前台和后台列表中隐藏；用户已生成的历史作品会保留，并继续显示原类目名称。`
-      )
-    ) {
-      return;
-    }
-    await fetch(`/api/admin/categories?id=${cat.id}`, { method: "DELETE" });
-    if (industryFilter === cat.id) setIndustryFilter("all");
-    onNotify(`已删除类目「${cat.name}」`);
-    await loadData();
-  };
 
   // ==================== SCENE ACTIONS ====================
   const handleCreateScene = async (e: React.FormEvent) => {
@@ -406,6 +332,7 @@ export function AdminMaterialLibrary({
         body: JSON.stringify({
           id: activeScene.id,
           name: editName,
+          industryIds: editIndustryIds,
           description: editDesc,
           defaultAspectRatio: editRatio,
           styleSummaryZh: editSummaryZh,
@@ -444,149 +371,31 @@ export function AdminMaterialLibrary({
   };
 
   return (
-    <div className="space-y-6">
-      {/* ==================== SECTION 1: DYNAMIC INDUSTRY CATEGORIES ==================== */}
-      <div className="rounded-3xl border border-teal-100 bg-white p-6 shadow-xs">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              行业类目
-            </h2>
-            <p className="text-xs text-slate-500">
-              点击筛选场景；停用后前台隐藏
-            </p>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                setEditingCatId(null);
-                setCatForm({
-                  name: "",
-                  shortName: "",
-                  description: "",
-                  icon: "sparkles",
-                  sortOrder: (categories.length + 1) * 10,
-                });
-                setCatModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100"
-            >
-              <Plus className="h-4 w-4" />
-              新增行业类目
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setNewScene((prev) => ({
-                  ...prev,
-                  industry:
-                    industryFilter !== "all"
-                      ? industryFilter
-                      : categories[0]?.id || "travel",
-                }));
-                setCreateSceneOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:from-teal-600 hover:to-sky-600"
-            >
-              <Plus className="h-4 w-4" />
-              新建细分场景
-            </button>
-          </div>
-        </div>
-
-        {/* Category Cards Row */}
-        <div className="flex flex-wrap gap-2.5">
-          <button
-            type="button"
-            onClick={() => setIndustryFilter("all")}
-            className={`rounded-xl border px-4 py-2.5 text-xs font-semibold transition ${
-              industryFilter === "all"
-                ? "border-teal-500 bg-teal-500 text-white shadow-xs"
-                : "border-slate-200 bg-[#f8fcfb] text-slate-600 hover:border-teal-300"
-            }`}
-          >
-            全部类目 ({collections.length})
-          </button>
-
-          {categories.map((cat) => {
-            const active = industryFilter === cat.id;
-            return (
-              <div
-                key={cat.id}
-                onClick={() => setIndustryFilter(cat.id)}
-                className={`group flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2 transition ${
-                  active
-                    ? "border-teal-500 bg-teal-50 text-teal-900 shadow-xs"
-                    : cat.enabled
-                      ? "border-teal-100 bg-white text-slate-700 hover:border-teal-300"
-                      : "border-slate-200 bg-slate-50 text-slate-400"
-                }`}
-              >
-                <span className="text-xs font-bold">{cat.name}</span>
-                <span className="rounded-full bg-teal-100/70 px-1.5 py-0.5 font-mono text-[10px] text-teal-800">
-                  {cat.sceneCount}
-                </span>
-                {!cat.enabled && (
-                  <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-500">
-                    已停用
-                  </span>
-                )}
-                <div
-                  className="ml-1 flex items-center gap-1 border-l border-slate-200 pl-2"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingCatId(cat.id);
-                      setCatForm({
-                        name: cat.name,
-                        shortName: cat.shortName,
-                        description: cat.description,
-                        icon: cat.icon,
-                        sortOrder: cat.sortOrder,
-                      });
-                      setCatModalOpen(true);
-                    }}
-                    title="编辑类目"
-                    className="rounded p-1 text-slate-400 hover:bg-teal-100 hover:text-teal-700"
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfigCat(cat)}
-                    title="参数配置（可用风格 / 画幅 / 模型）"
-                    className="rounded p-1 text-slate-400 hover:bg-sky-100 hover:text-sky-700"
-                  >
-                    <SlidersHorizontal className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleCategory(cat)}
-                    title={cat.enabled ? "停用类目" : "启用类目"}
-                    className={`rounded p-1 ${
-                      cat.enabled
-                        ? "text-emerald-600 hover:bg-amber-50 hover:text-amber-600"
-                        : "text-slate-400 hover:bg-emerald-50 hover:text-emerald-600"
-                    }`}
-                  >
-                    <Power className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteCategory(cat)}
-                    title="删除类目"
-                    className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-500"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+    <div className="space-y-4">
+      {/* Top Filter Bar & Create Scene */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-100 bg-white px-5 py-3.5 shadow-xs">
+        <IndustryFilterBar
+          categories={categories}
+          value={industryFilter}
+          onChange={setIndustryFilter}
+        />
+        <button
+          type="button"
+          onClick={() => {
+            setNewScene((prev) => ({
+              ...prev,
+              industryIds:
+                industryFilter !== "all" && industryFilter !== "universal"
+                  ? [industryFilter]
+                  : [],
+            }));
+            setCreateSceneOpen(true);
+          }}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:from-teal-600 hover:to-sky-600"
+        >
+          <Plus className="h-4 w-4" />
+          新建场景
+        </button>
       </div>
 
       {errorMsg && (
@@ -615,7 +424,6 @@ export function AdminMaterialLibrary({
           <div className="space-y-2.5 xl:col-span-4">
             {filteredScenes.map((scene) => {
               const isSelected = scene.id === activeScene?.id;
-              const parentCat = catMap.get(scene.industry);
               return (
                 <div
                   key={scene.id}
@@ -628,13 +436,14 @@ export function AdminMaterialLibrary({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="shrink-0 rounded bg-teal-100/80 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800">
-                          {parentCat?.shortName || scene.industry}
-                        </span>
-                        <span className="truncate text-sm font-bold text-slate-900">
-                          {scene.name}
-                        </span>
+                      <span className="block truncate text-sm font-bold text-slate-900">
+                        {scene.name}
+                      </span>
+                      <div className="mt-1">
+                        <IndustryScopeBadges
+                          industryIds={scene.industryIds || []}
+                          categories={categories}
+                        />
                       </div>
                       <p className="mt-1 line-clamp-1 text-xs text-slate-500">
                         {scene.description || "暂无简介"}
@@ -724,6 +533,13 @@ export function AdminMaterialLibrary({
                         </option>
                       ))}
                     </select>
+                  </div>
+                  <div className="sm:col-span-3">
+                    <IndustryScopeSelector
+                      categories={categories}
+                      value={editIndustryIds}
+                      onChange={setEditIndustryIds}
+                    />
                   </div>
                   <div className="sm:col-span-3">
                     <label className="mb-1 block text-xs font-medium text-slate-600">场景简介</label>
@@ -981,120 +797,6 @@ export function AdminMaterialLibrary({
         </div>
       )}
 
-      {/* ==================== MODAL: ADD / EDIT CATEGORY ==================== */}
-      {catModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm">
-          <form
-            onSubmit={handleSaveCategory}
-            className="w-full max-w-md space-y-4 rounded-3xl border border-teal-100 bg-white p-7 shadow-2xl"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
-                {editingCatId ? "编辑行业类目" : "新增一级行业类目"}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setCatModalOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">类目全称</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="例：餐饮美食"
-                  value={catForm.name}
-                  onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-3 py-2.5 text-sm outline-none focus:border-teal-400"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">简称（筛选用）</label>
-                <input
-                  type="text"
-                  placeholder="例：餐饮"
-                  value={catForm.shortName}
-                  onChange={(e) => setCatForm({ ...catForm, shortName: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-3 py-2.5 text-sm outline-none focus:border-teal-400"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">类目简介</label>
-              <input
-                type="text"
-                placeholder="例：菜单大片、外卖主图、探店宣传海报"
-                value={catForm.description}
-                onChange={(e) => setCatForm({ ...catForm, description: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-3 py-2.5 text-sm outline-none focus:border-teal-400"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">图标风格</label>
-                <select
-                  value={catForm.icon}
-                  onChange={(e) => setCatForm({ ...catForm, icon: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-3 py-2.5 text-sm outline-none focus:border-teal-400"
-                >
-                  {ICON_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">排序（越小越靠前）</label>
-                <input
-                  type="number"
-                  value={catForm.sortOrder}
-                  onChange={(e) =>
-                    setCatForm({ ...catForm, sortOrder: Number(e.target.value) || 10 })
-                  }
-                  className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-3 py-2.5 font-mono text-sm outline-none focus:border-teal-400"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setCatModalOpen(false)}
-                className="rounded-xl px-4 py-2.5 text-sm text-slate-500 hover:bg-slate-100"
-              >
-                取消
-              </button>
-              <button
-                type="submit"
-                className="rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 px-6 py-2.5 text-sm font-semibold text-white shadow-md"
-              >
-                保存类目
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {configCat && (
-        <AdminCategoryConfigModal
-          category={configCat}
-          onClose={() => setConfigCat(null)}
-          onSaved={async () => {
-            onNotify(`已保存「${configCat.name}」的参数配置`);
-            setConfigCat(null);
-            await loadData();
-          }}
-        />
-      )}
-
       {/* ==================== MODAL: CREATE SCENE ==================== */}
       {createSceneOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm">
@@ -1103,7 +805,7 @@ export function AdminMaterialLibrary({
             className="w-full max-w-lg space-y-4 rounded-3xl border border-teal-100 bg-white p-7 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">新建行业细分场景</h3>
+              <h3 className="text-base font-bold text-slate-900">新建场景</h3>
               <button
                 type="button"
                 onClick={() => setCreateSceneOpen(false)}
@@ -1113,40 +815,30 @@ export function AdminMaterialLibrary({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">所属行业类目</label>
-                <select
-                  value={newScene.industry}
-                  onChange={(e) => setNewScene({ ...newScene, industry: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-3 py-2.5 text-sm outline-none focus:border-teal-400"
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">默认推荐画幅</label>
-                <select
-                  value={newScene.defaultAspectRatio}
-                  onChange={(e) =>
-                    setNewScene({
-                      ...newScene,
-                      defaultAspectRatio: e.target.value as AspectRatioId,
-                    })
-                  }
-                  className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-3 py-2.5 font-mono text-sm outline-none focus:border-teal-400"
-                >
-                  {ASPECT_RATIOS.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.label} ({r.hint})
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <IndustryScopeSelector
+              categories={categories}
+              value={newScene.industryIds}
+              onChange={(next) => setNewScene({ ...newScene, industryIds: next })}
+            />
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">默认推荐画幅</label>
+              <select
+                value={newScene.defaultAspectRatio}
+                onChange={(e) =>
+                  setNewScene({
+                    ...newScene,
+                    defaultAspectRatio: e.target.value as AspectRatioId,
+                  })
+                }
+                className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-3 py-2.5 font-mono text-sm outline-none focus:border-teal-400"
+              >
+                {ASPECT_RATIOS.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label} ({r.hint})
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>

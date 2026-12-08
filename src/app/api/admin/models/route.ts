@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/server/auth";
 import { generateId, getDb } from "@/lib/server/sqlite";
 import { parseParamConfig, sanitizeParamConfig } from "@/lib/model-config";
 import { purgeFromCategoryConfigs } from "@/lib/server/category-store";
+import { parseIndustryIds, sanitizeIndustryIds } from "@/lib/industry-scope";
 
 export async function GET() {
   const auth = await requireAdmin();
@@ -14,7 +15,7 @@ export async function GET() {
   const rows = db
     .prepare(
       `SELECT m.id, m.channel_id, m.display_name, m.model_id, m.price_standard, m.price_hd, m.price_ultra,
-              m.enabled, m.sort_order, m.created_at, m.param_config_json, c.name as channel_name
+              m.enabled, m.sort_order, m.created_at, m.param_config_json, m.industry_ids_json, c.name as channel_name
        FROM model_pricings m
        LEFT JOIN api_channels c ON c.id = m.channel_id
        ORDER BY m.sort_order ASC, m.created_at DESC`
@@ -31,6 +32,7 @@ export async function GET() {
     sort_order: number;
     created_at: number;
     param_config_json: string;
+    industry_ids_json: string;
     channel_name: string | null;
   }>;
 
@@ -48,6 +50,7 @@ export async function GET() {
       sortOrder: r.sort_order,
       createdAt: r.created_at,
       paramConfig: parseParamConfig(r.param_config_json, r.model_id),
+      industryIds: parseIndustryIds(r.industry_ids_json),
     })),
   });
 }
@@ -69,6 +72,7 @@ export async function POST(request: NextRequest) {
         priceUltra?: number;
         sortOrder?: number;
         enabled?: boolean;
+        industryIds?: string[];
       }>;
       channelId?: string;
       displayName?: string;
@@ -78,6 +82,7 @@ export async function POST(request: NextRequest) {
       priceUltra?: number;
       sortOrder?: number;
       enabled?: boolean;
+      industryIds?: string[];
     };
 
     const list = Array.isArray(body.items) && body.items.length > 0 ? body.items : [body];
@@ -93,8 +98,8 @@ export async function POST(request: NextRequest) {
 
     const db = getDb();
     const stmt = db.prepare(
-      `INSERT INTO model_pricings (id, channel_id, display_name, model_id, price_standard, price_hd, price_ultra, enabled, sort_order, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO model_pricings (id, channel_id, display_name, model_id, price_standard, price_hd, price_ultra, enabled, sort_order, industry_ids_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
 
     const createdIds: string[] = [];
@@ -114,6 +119,7 @@ export async function POST(request: NextRequest) {
           Math.max(0, Math.round(Number(item.priceUltra) || 0)),
           item.enabled === false ? 0 : 1,
           Math.round(Number(item.sortOrder) || 10 + idx),
+          JSON.stringify(sanitizeIndustryIds(item.industryIds)),
           now + idx
         );
         createdIds.push(id);
@@ -151,6 +157,7 @@ export async function PATCH(request: NextRequest) {
       sortOrder?: number;
       enabled?: boolean;
       paramConfig?: unknown;
+      industryIds?: string[];
     };
 
     if (!body.id) {
@@ -171,6 +178,7 @@ export async function PATCH(request: NextRequest) {
           enabled: number;
           sort_order: number;
           param_config_json: string;
+          industry_ids_json: string;
         }
       | undefined;
 
@@ -181,7 +189,7 @@ export async function PATCH(request: NextRequest) {
     db.prepare(
       `UPDATE model_pricings
        SET channel_id = ?, display_name = ?, model_id = ?, price_standard = ?, price_hd = ?, price_ultra = ?, enabled = ?, sort_order = ?,
-           param_config_json = ?
+           param_config_json = ?, industry_ids_json = ?
        WHERE id = ?`
     ).run(
       body.channelId || existing.channel_id,
@@ -201,6 +209,9 @@ export async function PATCH(request: NextRequest) {
       body.paramConfig !== undefined
         ? JSON.stringify(sanitizeParamConfig(body.paramConfig, body.modelId?.trim() || existing.model_id))
         : existing.param_config_json,
+      body.industryIds !== undefined
+        ? JSON.stringify(sanitizeIndustryIds(body.industryIds))
+        : existing.industry_ids_json || "[]",
       body.id
     );
 

@@ -5,6 +5,7 @@ import { AlertCircle, Loader2, X } from "lucide-react";
 import type { AspectRatioId, QualityLevel } from "@/types/studio";
 import { ASPECT_RATIOS, QUALITY_LEVELS } from "@/lib/styles";
 import { EMPTY_CATEGORY_CONFIG, type CategoryConfig } from "@/lib/category-config";
+import { matchesIndustry } from "@/lib/industry-scope";
 
 interface Option {
   id: string;
@@ -96,12 +97,12 @@ export function AdminCategoryConfigModal({ category, onClose, onSaved }: Props) 
       .then(([st, md]) => {
         setStyles(
           (st.styles || [])
-            .filter((s: { enabled: boolean }) => s.enabled)
+            .filter((s: { enabled: boolean; industryIds?: string[] }) => s.enabled && matchesIndustry(s.industryIds, category.id))
             .map((s: { id: string; name: string; description: string }) => ({ id: s.id, label: s.name, hint: s.description }))
         );
         setModels(
           (md.models || [])
-            .filter((m: { enabled: boolean }) => m.enabled)
+            .filter((m: { enabled: boolean; industryIds?: string[] }) => m.enabled && matchesIndustry(m.industryIds, category.id))
             .map((m: { id: string; displayName: string; modelId: string }) => ({
               id: m.id,
               label: m.displayName,
@@ -111,23 +112,23 @@ export function AdminCategoryConfigModal({ category, onClose, onSaved }: Props) 
       })
       .catch(() => setError("加载风格与模型列表失败"))
       .finally(() => setLoading(false));
-  }, []);
+  }, [category.id]);
 
   const ratioOptions: Option[] = ASPECT_RATIOS.map((r) => ({ id: r.id, label: r.label, hint: r.hint }));
   const effective = (list: string[], all: Option[]) => (list.length === 0 ? all : all.filter((o) => list.includes(o.id)));
-  const effStyles = effective(cfg.allowedStyleIds, styles);
-  const effModels = effective(cfg.allowedModelIds, models);
+  const effStyles = styles;
+  const effModels = models;
   const effRatios = effective(cfg.allowedRatios, ratioOptions);
 
   const handleSave = async () => {
     setError(null);
-    if (effStyles.length === 0 && styles.length > 0) return setError("至少保留 1 个可用风格");
-    if (effModels.length === 0 && models.length > 0) return setError("至少保留 1 个可用模型");
     if (effRatios.length === 0) return setError("至少保留 1 个可用画幅");
 
-    // Drop defaults that are no longer allowed
+    // Drop defaults that are no longer allowed; clear deprecated allow-lists (now owned by each style/model)
     const clean: CategoryConfig = {
       ...cfg,
+      allowedStyleIds: [],
+      allowedModelIds: [],
       defaultStyleId: effStyles.some((o) => o.id === cfg.defaultStyleId) ? cfg.defaultStyleId : "",
       defaultModelId: effModels.some((o) => o.id === cfg.defaultModelId) ? cfg.defaultModelId : "",
       defaultRatio: effRatios.some((o) => o.id === cfg.defaultRatio) ? cfg.defaultRatio : "",
@@ -157,9 +158,9 @@ export function AdminCategoryConfigModal({ category, onClose, onSaved }: Props) 
       <div className="max-h-[90vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-3xl border border-teal-100 bg-white p-7 shadow-2xl">
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-base font-bold text-slate-900">类目参数配置：{category.name}</h3>
+            <h3 className="text-base font-bold text-slate-900">画幅与默认项：{category.name}</h3>
             <p className="mt-1 text-xs text-slate-500">
-              点击标签启用 / 停用
+              场景、风格、构图与模型的适用行业请在各自列表页设置
             </p>
           </div>
           <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100">
@@ -174,22 +175,10 @@ export function AdminCategoryConfigModal({ category, onClose, onSaved }: Props) 
         ) : (
           <>
             <AllowList
-              title="可用视觉风格"
-              options={styles}
-              selected={cfg.allowedStyleIds}
-              onChange={(v) => setCfg({ ...cfg, allowedStyleIds: v })}
-            />
-            <AllowList
               title="可用画幅"
               options={ratioOptions}
               selected={cfg.allowedRatios}
               onChange={(v) => setCfg({ ...cfg, allowedRatios: v as AspectRatioId[] })}
-            />
-            <AllowList
-              title="可用生图模型"
-              options={models}
-              selected={cfg.allowedModelIds}
-              onChange={(v) => setCfg({ ...cfg, allowedModelIds: v })}
             />
 
             <div className="rounded-2xl border border-slate-100 bg-[#f8fcfb] p-4">

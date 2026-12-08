@@ -16,6 +16,8 @@ export interface PublicStyle {
   id: string;
   name: string;
   description: string;
+  /** Applicable industry category IDs; empty array means universal (all industries). */
+  industryIds: string[];
 }
 
 export type StudioMode = "standard" | "pro";
@@ -67,6 +69,8 @@ export interface IndustryField {
 export interface IndustryPreset {
   id: string;
   industry: IndustryId;
+  /** Applicable industry category IDs; empty array means universal (all industries). */
+  industryIds?: string[];
   name: string;
   description: string;
   defaultAspectRatio: AspectRatioId;
@@ -191,6 +195,8 @@ export interface PublicModelPricing {
   actualRatios: Partial<Record<AspectRatioId, string>>;
   /** Can take a subject image (/v1/images/edits). */
   supportsEdit: boolean;
+  /** Applicable industry category IDs; empty array means universal (all industries). */
+  industryIds: string[];
 }
 
 export type SubjectMode = "none" | "optional" | "required";

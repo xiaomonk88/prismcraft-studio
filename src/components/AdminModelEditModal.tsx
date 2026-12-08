@@ -9,6 +9,7 @@ import {
   sizeToRatioLabel,
   type ModelParamConfig,
 } from "@/lib/model-config";
+import { IndustryScopeSelector, type SimpleCategory } from "./IndustryScopeSelector";
 
 export interface AdminModelRow {
   id: string;
@@ -18,6 +19,7 @@ export interface AdminModelRow {
   priceHd: number;
   priceUltra: number;
   paramConfig: ModelParamConfig;
+  industryIds?: string[];
 }
 
 const TIER_LABEL: Record<QualityLevel, string> = {
@@ -34,12 +36,14 @@ const PRICE_KEY: Record<QualityLevel, "priceStandard" | "priceHd" | "priceUltra"
 
 interface Props {
   model: AdminModelRow;
+  categories: SimpleCategory[];
   onClose: () => void;
   onSaved: () => void;
 }
 
-export function AdminModelEditModal({ model, onClose, onSaved }: Props) {
+export function AdminModelEditModal({ model, categories, onClose, onSaved }: Props) {
   const [displayName, setDisplayName] = useState(model.displayName);
+  const [industryIds, setIndustryIds] = useState<string[]>(model.industryIds || []);
   const [prices, setPrices] = useState({
     priceStandard: model.priceStandard,
     priceHd: model.priceHd,
@@ -80,7 +84,13 @@ export function AdminModelEditModal({ model, onClose, onSaved }: Props) {
       const res = await fetch("/api/admin/models", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: model.id, displayName, ...prices, paramConfig: config }),
+        body: JSON.stringify({
+          id: model.id,
+          displayName,
+          ...prices,
+          paramConfig: config,
+          industryIds,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -116,6 +126,12 @@ export function AdminModelEditModal({ model, onClose, onSaved }: Props) {
             <label className="mb-1 block font-semibold text-slate-700">前端展示名称</label>
             <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} className={input} />
           </div>
+
+          <IndustryScopeSelector
+            categories={categories}
+            value={industryIds}
+            onChange={setIndustryIds}
+          />
 
           <label className="flex items-start gap-2.5 rounded-xl border border-sky-100 bg-[#f6fbfa] p-3">
             <input

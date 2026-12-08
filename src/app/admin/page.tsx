@@ -32,22 +32,30 @@ import {
   X,
 } from "lucide-react";
 
+import { AdminCategories } from "@/components/AdminCategories";
 import { AdminMaterialLibrary } from "@/components/AdminMaterialLibrary";
 import { AdminLayoutPresets } from "@/components/AdminLayoutPresets";
 import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 import { AdminModelEditModal } from "@/components/AdminModelEditModal";
 import { AdminStyles } from "@/components/AdminStyles";
 import { AdminTasks } from "@/components/AdminTasks";
+import {
+  IndustryFilterBar,
+  IndustryScopeBadges,
+  matchesAdminIndustryFilter,
+  type SimpleCategory,
+} from "@/components/IndustryScopeSelector";
 import type { ModelParamConfig } from "@/lib/model-config";
 
 type AdminTab =
   | "overview"
   | "tasks"
-  | "channels"
-  | "models"
+  | "categories"
   | "materials"
   | "styles"
   | "layouts"
+  | "channels"
+  | "models"
   | "users"
   | "settings";
 
@@ -83,6 +91,7 @@ interface ModelRow {
   enabled: boolean;
   sortOrder: number;
   paramConfig: ModelParamConfig;
+  industryIds: string[];
 }
 
 interface UserRow {
@@ -106,9 +115,13 @@ const TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
     title: "生图任务管理",
     subtitle: "全部任务、失败原因与扣退款明细",
   },
+  categories: {
+    title: "行业大类管理",
+    subtitle: "管理顶层行业分类与默认画幅/参数；各类资源在各自页面设置适用行业",
+  },
   styles: {
     title: "视觉风格库",
-    subtitle: "管理工作台可选的视觉风格；各类目可单独限定可用风格",
+    subtitle: "设置风格英文提示词与适用行业（通用 / 单选 / 多选）",
   },
   channels: {
     title: "API 渠道池管理",
@@ -116,15 +129,15 @@ const TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
   },
   models: {
     title: "生图模型与积分定价",
-    subtitle: "绑定渠道，设置各档单价",
+    subtitle: "绑定渠道、设置各档单价与适用行业（通用 / 单选 / 多选）",
   },
   materials: {
-    title: "行业类目与场景库管理",
-    subtitle: "类目、场景与参考样图",
+    title: "场景库管理",
+    subtitle: "管理细分场景表单、参考样图与适用行业（通用 / 单选 / 多选）",
   },
   layouts: {
     title: "构图预设模板管理",
-    subtitle: "专业模式的构图预设",
+    subtitle: "专业模式构图预设与适用行业（通用 / 单选 / 多选）",
   },
   users: {
     title: "用户与余额管理",
@@ -148,8 +161,16 @@ export default function AdminDashboardPage() {
   const [stats, setStats] = useState<OverviewStats | null>(null);
   const [channels, setChannels] = useState<ChannelRow[]>([]);
   const [models, setModels] = useState<ModelRow[]>([]);
+  const [categories, setCategories] = useState<SimpleCategory[]>([]);
+  const [categoryCount, setCategoryCount] = useState<number>(0);
   const [materialCount, setMaterialCount] = useState<number>(0);
   const [layoutCount, setLayoutCount] = useState<number>(0);
+  const [modelIndustryFilter, setModelIndustryFilter] = useState<string>("all");
+  const [tabFilterSeed, setTabFilterSeed] = useState<{ tab: AdminTab; industryId: string; seq: number }>({
+    tab: "overview",
+    industryId: "all",
+    seq: 0,
+  });
   const [users, setUsers] = useState<UserRow[]>([]);
   const [userSearch, setUserSearch] = useState("");
   const [settings, setSettings] = useState({
@@ -238,20 +259,22 @@ export default function AdminDashboardPage() {
         return;
       }
 
-      const [ovRes, chRes, mdRes, usRes, stRes] = await Promise.all([
+      const [ovRes, chRes, mdRes, usRes, stRes, catRes] = await Promise.all([
         fetch("/api/admin/overview"),
         fetch("/api/admin/channels"),
         fetch("/api/admin/models"),
         fetch(`/api/admin/users?q=${encodeURIComponent(userSearch)}`),
         fetch("/api/admin/settings"),
+        fetch("/api/admin/categories"),
       ]);
 
-      const [ov, ch, md, us, st] = await Promise.all([
+      const [ov, ch, md, us, st, cat] = await Promise.all([
         ovRes.json(),
         chRes.json(),
         mdRes.json(),
         usRes.json(),
         stRes.json(),
+        catRes.json(),
       ]);
 
       if (ov.stats) setStats(ov.stats);
@@ -264,6 +287,10 @@ export default function AdminDashboardPage() {
       if (md.models) setModels(md.models);
       if (us.users) setUsers(us.users);
       if (st.settings) setSettings(st.settings);
+      if (Array.isArray(cat.categories)) {
+        setCategories(cat.categories);
+        setCategoryCount(cat.categories.length);
+      }
     } catch {
       setErrorMsg("加载后台数据失败");
     }
@@ -636,28 +663,65 @@ export default function AdminDashboardPage() {
     );
   }
 
-  const navItems: Array<{
-    id: AdminTab;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    badge?: number;
+  const navGroups: Array<{
+    group: string;
+    items: Array<{
+      id: AdminTab;
+      label: string;
+      icon: React.ComponentType<{ className?: string }>;
+      badge?: number;
+    }>;
   }> = [
-    { id: "overview", label: "运营概览", icon: LayoutDashboard },
-    { id: "tasks", label: "生图任务", icon: ListChecks },
-    { id: "channels", label: "API 渠道池", icon: Server, badge: channels.length },
-    { id: "models", label: "生图模型定价", icon: Cpu, badge: models.length },
-    { id: "materials", label: "行业与场景库", icon: FolderHeart, badge: materialCount },
-    { id: "styles", label: "视觉风格库", icon: Palette },
-    { id: "layouts", label: "构图预设模板", icon: Grid3X3, badge: layoutCount },
-    { id: "users", label: "用户与余额管理", icon: Users, badge: users.length },
-    { id: "settings", label: "注册与系统设置", icon: Settings },
+    {
+      group: "内容配置",
+      items: [
+        { id: "categories", label: "行业大类", icon: Layers, badge: categoryCount || undefined },
+        { id: "materials", label: "场景库", icon: FolderHeart, badge: materialCount || undefined },
+        { id: "styles", label: "视觉风格", icon: Palette },
+        { id: "layouts", label: "构图预设", icon: Grid3X3, badge: layoutCount || undefined },
+      ],
+    },
+    {
+      group: "模型与渠道",
+      items: [
+        { id: "channels", label: "API 渠道池", icon: Server, badge: channels.length },
+        { id: "models", label: "生图模型定价", icon: Cpu, badge: models.length },
+      ],
+    },
+    {
+      group: "运营与系统",
+      items: [
+        { id: "overview", label: "运营概览", icon: LayoutDashboard },
+        { id: "tasks", label: "生图任务", icon: ListChecks },
+        { id: "users", label: "用户与余额", icon: Users, badge: users.length },
+        { id: "settings", label: "系统设置", icon: Settings },
+      ],
+    },
   ];
+  const navItems = navGroups.flatMap((g) => g.items);
+
+  const handleNavigateFiltered = (
+    target: "materials" | "styles" | "layouts" | "models",
+    categoryId: string
+  ) => {
+    if (target === "models") {
+      setModelIndustryFilter(categoryId);
+    } else {
+      setTabFilterSeed((prev) => ({ tab: target, industryId: categoryId, seq: prev.seq + 1 }));
+    }
+    setTab(target);
+  };
+
+  const filteredModels = models.filter((m) =>
+    matchesAdminIndustryFilter(m.industryIds || [], modelIndustryFilter)
+  );
 
   return (
     <div className="flex min-h-screen w-full bg-[#f3f9f8] text-slate-800">
       {editingModel && (
         <AdminModelEditModal
           model={editingModel}
+          categories={categories}
           onClose={() => setEditingModel(null)}
           onSaved={() => {
             setEditingModel(null);
@@ -667,7 +731,7 @@ export default function AdminDashboardPage() {
         />
       )}
       {/* Grand Fixed Left Sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-68 shrink-0 flex-col justify-between border-r border-teal-100 bg-white lg:flex">
+      <aside className="sticky top-0 hidden h-screen w-68 shrink-0 flex-col justify-between overflow-y-auto border-r border-teal-100 bg-white lg:flex">
         <div>
           {/* Brand Header */}
           <div className="flex h-20 items-center gap-3 border-b border-teal-50 px-6">
@@ -682,37 +746,46 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          {/* Navigation */}
-          <nav className="space-y-1.5 p-4">
-            {navItems.map(({ id, label, icon: Icon, badge }) => {
-              const active = tab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setTab(id)}
-                  className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-semibold transition ${
-                    active
-                      ? "bg-gradient-to-r from-teal-500 to-sky-500 text-white shadow-md shadow-teal-500/20"
-                      : "text-slate-600 hover:bg-teal-50/80 hover:text-teal-800"
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-3">
-                    <Icon className="h-4.5 w-4.5" />
-                    {label}
-                  </span>
-                  {badge !== undefined && (
-                    <span
-                      className={`rounded-full px-2 py-0.5 font-mono text-xs ${
-                        active ? "bg-white/20 text-white" : "bg-teal-50 text-teal-700"
-                      }`}
-                    >
-                      {badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+          {/* Grouped Navigation */}
+          <nav className="space-y-4 p-4">
+            {navGroups.map(({ group, items }) => (
+              <div key={group}>
+                <div className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-slate-400">
+                  {group}
+                </div>
+                <div className="space-y-1">
+                  {items.map(({ id, label, icon: Icon, badge }) => {
+                    const active = tab === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setTab(id)}
+                        className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+                          active
+                            ? "bg-gradient-to-r from-teal-500 to-sky-500 text-white shadow-md shadow-teal-500/20"
+                            : "text-slate-600 hover:bg-teal-50/80 hover:text-teal-800"
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-3">
+                          <Icon className="h-4 w-4" />
+                          {label}
+                        </span>
+                        {badge !== undefined && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-mono text-xs ${
+                              active ? "bg-white/20 text-white" : "bg-teal-50 text-teal-700"
+                            }`}
+                          >
+                            {badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </nav>
         </div>
 
@@ -1056,6 +1129,13 @@ export default function AdminDashboardPage() {
           {/* ==================== 3. MODEL PRICING ==================== */}
           {tab === "models" && (
             <div className="overflow-hidden rounded-3xl border border-teal-100 bg-white shadow-xs">
+              <div className="border-b border-teal-50 px-6 py-4">
+                <IndustryFilterBar
+                  categories={categories}
+                  value={modelIndustryFilter}
+                  onChange={setModelIndustryFilter}
+                />
+              </div>
               {models.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 text-center">
                   <Cpu className="h-12 w-12 text-sky-300" />
@@ -1071,6 +1151,7 @@ export default function AdminDashboardPage() {
                       <tr>
                         <th className="px-6 py-4">前端展示名称</th>
                         <th className="px-6 py-4">上游模型 ID</th>
+                        <th className="px-6 py-4">适用行业</th>
                         <th className="px-6 py-4">绑定渠道</th>
                         <th className="px-6 py-4">标准画质</th>
                         <th className="px-6 py-4">高清 HD</th>
@@ -1080,7 +1161,7 @@ export default function AdminDashboardPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {models.map((m) => (
+                      {filteredModels.map((m) => (
                         <tr key={m.id} className="transition hover:bg-[#f9fdfc]">
                           <td className="px-6 py-4 font-semibold text-slate-900">
                             {m.displayName}
@@ -1089,6 +1170,12 @@ export default function AdminDashboardPage() {
                             <span className="rounded-lg bg-sky-50 px-2.5 py-1 font-mono text-xs font-medium text-sky-700">
                               {m.modelId}
                             </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <IndustryScopeBadges
+                              industryIds={m.industryIds || []}
+                              categories={categories}
+                            />
                           </td>
                           <td className="px-6 py-4 text-slate-600">{m.channelName}</td>
                           <td className="px-6 py-4 font-mono font-semibold text-teal-700">
@@ -1157,21 +1244,46 @@ export default function AdminDashboardPage() {
             </div>
           )}
 
+          {/* ==================== 3.4. CATEGORIES ==================== */}
+          {tab === "categories" && (
+            <AdminCategories
+              onNotify={notify}
+              onCountChange={setCategoryCount}
+              onNavigateFiltered={handleNavigateFiltered}
+            />
+          )}
+
           {/* ==================== 3.5. MATERIAL LIBRARY ==================== */}
           {tab === "materials" && (
             <AdminMaterialLibrary
+              key={`mat-${tabFilterSeed.tab === "materials" ? tabFilterSeed.seq : 0}`}
+              initialIndustryFilter={
+                tabFilterSeed.tab === "materials" ? tabFilterSeed.industryId : "all"
+              }
               onNotify={notify}
               onCountChange={setMaterialCount}
             />
           )}
 
-          {tab === "styles" && <AdminStyles onNotify={notify} />}
+          {tab === "styles" && (
+            <AdminStyles
+              key={`sty-${tabFilterSeed.tab === "styles" ? tabFilterSeed.seq : 0}`}
+              initialIndustryFilter={
+                tabFilterSeed.tab === "styles" ? tabFilterSeed.industryId : "all"
+              }
+              onNotify={notify}
+            />
+          )}
 
           {tab === "tasks" && <AdminTasks />}
 
           {/* ==================== 3.6. LAYOUT PRESETS ==================== */}
           {tab === "layouts" && (
             <AdminLayoutPresets
+              key={`lay-${tabFilterSeed.tab === "layouts" ? tabFilterSeed.seq : 0}`}
+              initialIndustryFilter={
+                tabFilterSeed.tab === "layouts" ? tabFilterSeed.industryId : "all"
+              }
               onNotify={notify}
               onCountChange={setLayoutCount}
             />

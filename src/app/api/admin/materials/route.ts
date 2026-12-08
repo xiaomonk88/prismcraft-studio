@@ -7,6 +7,7 @@ import {
   parseSceneFields,
   sanitizeSceneFields,
 } from "@/lib/scene";
+import { parseIndustryIds, sanitizeIndustryIds } from "@/lib/industry-scope";
 
 export async function GET() {
   const auth = await requireAdmin();
@@ -17,17 +18,17 @@ export async function GET() {
   const db = getDb();
   const collections = db
     .prepare(
-      `SELECT id, industry, name, description, default_aspect_ratio, default_style_id,
+      `SELECT id, industry, industry_ids_json, name, description, default_aspect_ratio, default_style_id,
               prompt_hint, style_summary_zh, style_dna_en, use_native_reference,
               enabled, last_distilled_at, distilled_count, sort_order, created_at,
               fields_json, prompt_template, subject_mode, subject_prompt
        FROM material_collections
-       WHERE industry NOT IN (SELECT id FROM industry_categories WHERE deleted_at IS NOT NULL)
        ORDER BY sort_order ASC, created_at DESC`
     )
     .all() as Array<{
     id: string;
     industry: string;
+    industry_ids_json: string;
     name: string;
     description: string;
     default_aspect_ratio: string;
@@ -79,30 +80,34 @@ export async function GET() {
   }
 
   return NextResponse.json({
-    collections: collections.map((c) => ({
-      id: c.id,
-      industry: c.industry,
-      name: c.name,
-      description: c.description,
-      defaultAspectRatio: c.default_aspect_ratio,
-      defaultStyleId: c.default_style_id,
-      promptHint: c.prompt_hint,
-      styleSummaryZh: c.style_summary_zh,
-      styleDnaEn: c.style_dna_en,
-      useNativeReference: c.use_native_reference === 1,
-      enabled: c.enabled === 1,
-      lastDistilledAt: c.last_distilled_at,
-      distilledCount: c.distilled_count,
-      sortOrder: c.sort_order,
-      createdAt: c.created_at,
-      items: itemsByCollection.get(c.id) || [],
-      // Effective form + template (built-in default when the admin hasn't customised them)
-      fields: parseSceneFields(c.fields_json, c.name, c.prompt_hint),
-      promptTemplate: c.prompt_template || defaultSceneTemplate(c.name),
-      usesDefaultForm: !c.fields_json,
-      subjectMode: ["optional", "required"].includes(c.subject_mode) ? c.subject_mode : "none",
-      subjectPrompt: c.subject_prompt,
-    })),
+    collections: collections.map((c) => {
+      const industryIds = parseIndustryIds(c.industry_ids_json, c.industry);
+      return {
+        id: c.id,
+        industry: industryIds[0] || "",
+        industryIds,
+        name: c.name,
+        description: c.description,
+        defaultAspectRatio: c.default_aspect_ratio,
+        defaultStyleId: c.default_style_id,
+        promptHint: c.prompt_hint,
+        styleSummaryZh: c.style_summary_zh,
+        styleDnaEn: c.style_dna_en,
+        useNativeReference: c.use_native_reference === 1,
+        enabled: c.enabled === 1,
+        lastDistilledAt: c.last_distilled_at,
+        distilledCount: c.distilled_count,
+        sortOrder: c.sort_order,
+        createdAt: c.created_at,
+        items: itemsByCollection.get(c.id) || [],
+        // Effective form + template (built-in default when the admin hasn't customised them)
+        fields: parseSceneFields(c.fields_json, c.name, c.prompt_hint),
+        promptTemplate: c.prompt_template || defaultSceneTemplate(c.name),
+        usesDefaultForm: !c.fields_json,
+        subjectMode: ["optional", "required"].includes(c.subject_mode) ? c.subject_mode : "none",
+        subjectPrompt: c.subject_prompt,
+      };
+    }),
   });
 }
 
@@ -115,6 +120,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as {
       industry?: string;
+      industryIds?: string[];
       name?: string;
       description?: string;
       defaultAspectRatio?: string;
@@ -123,7 +129,13 @@ export async function POST(request: NextRequest) {
       useNativeReference?: boolean;
     };
 
-    const industry = body.industry?.trim() || "travel";
+    const industryIds =
+      body.industryIds !== undefined
+        ? sanitizeIndustryIds(body.industryIds)
+        : body.industry?.trim()
+          ? [body.industry.trim()]
+          : [];
+    const industry = industryIds[0] || "";
     const name = body.name?.trim() || "";
     if (!name) {
       return NextResponse.json({ error: "请填写素材集名称（如：旅游攻略线路图）" }, { status: 400 });
@@ -133,12 +145,13 @@ export async function POST(request: NextRequest) {
     const db = getDb();
     db.prepare(
       `INSERT INTO material_collections
-        (id, industry, name, description, default_aspect_ratio, default_style_id, prompt_hint,
+        (id, industry, industry_ids_json, name, description, default_aspect_ratio, default_style_id, prompt_hint,
          style_summary_zh, style_dna_en, use_native_reference, enabled, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, '', '', ?, 1, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, 1, ?)`
     ).run(
       id,
       industry,
+      JSON.stringify(industryIds),
       name,
       body.description?.trim() || "",
       body.defaultAspectRatio || "3:4",
@@ -167,6 +180,7 @@ export async function PATCH(request: NextRequest) {
     const body = (await request.json()) as {
       id?: string;
       industry?: string;
+      industryIds?: string[];
       name?: string;
       description?: string;
       defaultAspectRatio?: string;
@@ -208,14 +222,24 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "素材集不存在" }, { status: 404 });
     }
 
+    const nextIndustryIds =
+      body.industryIds !== undefined
+        ? sanitizeIndustryIds(body.industryIds)
+        : body.industry !== undefined
+          ? body.industry.trim()
+            ? [body.industry.trim()]
+            : []
+          : parseIndustryIds(existing.industry_ids_json, String(existing.industry || ""));
+
     db.prepare(
       `UPDATE material_collections
-       SET industry = ?, name = ?, description = ?, default_aspect_ratio = ?, default_style_id = ?,
+       SET industry = ?, industry_ids_json = ?, name = ?, description = ?, default_aspect_ratio = ?, default_style_id = ?,
            prompt_hint = ?, style_summary_zh = ?, style_dna_en = ?, use_native_reference = ?, enabled = ?,
            fields_json = ?, prompt_template = ?, sort_order = ?, subject_mode = ?, subject_prompt = ?
        WHERE id = ?`
     ).run(
-      body.industry ?? existing.industry,
+      nextIndustryIds[0] || "",
+      JSON.stringify(nextIndustryIds),
       body.name?.trim() || existing.name,
       body.description !== undefined ? body.description.trim() : existing.description,
       body.defaultAspectRatio ?? existing.default_aspect_ratio,
