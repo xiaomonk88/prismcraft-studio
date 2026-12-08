@@ -5,7 +5,7 @@ import { getDb } from "@/lib/server/sqlite";
 export async function GET() {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   const db = getDb();

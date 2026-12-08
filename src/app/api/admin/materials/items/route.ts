@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/server/auth";
 import { generateId, getDb } from "@/lib/server/sqlite";
-import { deleteImageFile, saveImageBuffer } from "@/lib/server/storage";
+import { deleteImageFile, parseImageDataUrl, saveImageBuffer } from "@/lib/server/storage";
 
 export async function POST(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   try {
@@ -34,18 +34,21 @@ export async function POST(request: NextRequest) {
        VALUES (?, ?, ?, ?, ?, 0, ?)`
     );
 
+    const rejected: string[] = [];
     body.images.slice(0, 20).forEach((img, idx) => {
-      const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(img.dataUrl || "");
-      if (!match) return;
-      const mimeType = match[1];
-      const buffer = Buffer.from(match[2], "base64");
+      const parsed = parseImageDataUrl(img.dataUrl, 10 * 1024 * 1024);
+      if (!parsed.ok) {
+        rejected.push(`第 ${idx + 1} 张：${parsed.error}`);
+        return;
+      }
+      const { buffer, mimeType } = parsed;
       const itemId = generateId("mit");
       const filePath = saveImageBuffer(itemId, buffer, mimeType, "materials");
       stmt.run(itemId, body.collectionId!, filePath, mimeType, img.label?.trim() || "", now + idx);
       inserted.push({ id: itemId, url: `/api/materials/image/${itemId}` });
     });
 
-    return NextResponse.json({ ok: true, count: inserted.length, items: inserted });
+    return NextResponse.json({ ok: true, count: inserted.length, items: inserted, rejected });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "上传素材失败" },
@@ -57,7 +60,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   const body = (await request.json()) as { id?: string; isPrimary?: boolean };
@@ -76,7 +79,7 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   const id = request.nextUrl.searchParams.get("id");

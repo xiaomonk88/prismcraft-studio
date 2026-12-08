@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp, Layers, Sparkles, Wand2 } from "lucide-react";
-import type { AspectRatioId, QualityLevel } from "@/types/studio";
+import type { AspectRatioId, PublicModelTier, QualityLevel } from "@/types/studio";
 import { ASPECT_RATIOS, QUALITY_LEVELS, STYLE_PRESETS } from "@/lib/styles";
 
 interface ParameterPanelProps {
@@ -13,7 +13,14 @@ interface ParameterPanelProps {
   count: number;
   negativePrompt: string;
   enhancePrompt: boolean;
-  compiledPromptPreview: string;
+  /** Tiers enabled for the selected model (with per-image price). */
+  tiers: PublicModelTier[];
+  /** Requested ratio -> actual output ratio, when the model can't produce the exact ratio. */
+  actualRatios: Partial<Record<AspectRatioId, string>>;
+  /** Chinese summary of the request (never the raw template prompt). */
+  promptSummary: string;
+  /** Admin only: loader for the exact English prompt the server will send upstream. */
+  adminPreview?: { text: string | null; loading: boolean; onLoad: () => void };
   onChangeAspectRatio: (ratio: AspectRatioId) => void;
   onChangeQuality: (quality: QualityLevel) => void;
   onChangeStyle: (styleId: string) => void;
@@ -30,7 +37,10 @@ export function ParameterPanel({
   count,
   negativePrompt,
   enhancePrompt,
-  compiledPromptPreview,
+  tiers,
+  actualRatios,
+  promptSummary,
+  adminPreview,
   onChangeAspectRatio,
   onChangeQuality,
   onChangeStyle,
@@ -47,7 +57,12 @@ export function ParameterPanel({
         <div className="rounded-2xl border border-teal-100/90 bg-white p-4 shadow-xs">
           <div className="mb-2.5 flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-700">画幅比例</span>
-            <span className="font-mono text-[11px] text-teal-600">{aspectRatio}</span>
+            <span className="font-mono text-[11px] text-teal-600">
+              {aspectRatio}
+              {actualRatios[aspectRatio] && (
+                <span className="ml-1 text-amber-600">（该模型实际输出 {actualRatios[aspectRatio]}）</span>
+              )}
+            </span>
           </div>
           <div className="grid grid-cols-5 gap-1.5">
             {ASPECT_RATIOS.map((item) => {
@@ -81,9 +96,12 @@ export function ParameterPanel({
         {/* Quality / Resolution */}
         <div className="rounded-2xl border border-teal-100/90 bg-white p-4 shadow-xs">
           <div className="mb-2.5 text-xs font-semibold text-slate-700">清晰度 / 质量</div>
-          <div className="grid grid-cols-3 gap-1.5">
-            {QUALITY_LEVELS.map((q) => {
+          <div
+            className={`grid gap-1.5 ${tiers.length >= 3 ? "grid-cols-3" : tiers.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}
+          >
+            {QUALITY_LEVELS.filter((q) => tiers.some((t) => t.id === q.id)).map((q) => {
               const active = quality === q.id;
+              const price = tiers.find((t) => t.id === q.id)?.price ?? 0;
               return (
                 <button
                   key={q.id}
@@ -96,7 +114,7 @@ export function ParameterPanel({
                   }`}
                 >
                   <div className="text-xs font-semibold">{q.label}</div>
-                  <div className="mt-0.5 text-[10px] opacity-80">{q.desc.slice(0, 4)}</div>
+                  <div className="mt-0.5 font-mono text-[10px] opacity-80">{price} 积分/张</div>
                 </button>
               );
             })}
@@ -206,7 +224,7 @@ export function ParameterPanel({
           onClick={() => setShowAdvanced(!showAdvanced)}
           className="flex w-full items-center justify-between px-4 py-3 text-xs font-medium text-slate-500 transition hover:text-teal-700"
         >
-          <span>负向提示词 & 最终 Prompt 预览</span>
+          <span>负向提示词 & 内容摘要</span>
           {showAdvanced ? (
             <ChevronUp className="h-4 w-4" />
           ) : (
@@ -229,12 +247,34 @@ export function ParameterPanel({
             </div>
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-600">
-                编译后的 Prompt 预览
+                本次生成内容摘要
               </label>
-              <div className="max-h-28 overflow-y-auto rounded-xl border border-slate-200/80 bg-[#f4f9f8] p-2.5 font-mono text-[11px] leading-relaxed text-slate-600">
-                {compiledPromptPreview || "填写上方场景参数后将在此实时生成完整提示词..."}
+              <div className="max-h-28 overflow-y-auto rounded-xl border border-slate-200/80 bg-[#f4f9f8] p-2.5 text-[11px] leading-relaxed text-slate-600">
+                {promptSummary || "填写上方场景参数后将在此显示本次生成内容摘要..."}
               </div>
             </div>
+            {adminPreview && (
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="text-[11px] font-medium text-slate-600">
+                    最终英文 Prompt（仅管理员可见）
+                  </label>
+                  <button
+                    type="button"
+                    onClick={adminPreview.onLoad}
+                    disabled={adminPreview.loading}
+                    className="text-[11px] font-medium text-teal-600 hover:text-teal-700 disabled:opacity-50"
+                  >
+                    {adminPreview.loading ? "生成中..." : adminPreview.text ? "刷新" : "查看"}
+                  </button>
+                </div>
+                {adminPreview.text && (
+                  <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200/80 bg-[#f4f9f8] p-2.5 font-mono text-[11px] leading-relaxed text-slate-600">
+                    {adminPreview.text}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

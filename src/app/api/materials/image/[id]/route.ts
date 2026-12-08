@@ -9,7 +9,7 @@ export async function GET(
 ) {
   const auth = await requireUser();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   const { id } = await context.params;

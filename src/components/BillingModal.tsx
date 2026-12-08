@@ -10,7 +10,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import type { ClientUser, PublicSettings } from "./AuthModal";
+import type { ClientUser, PublicSettings } from "@/types/studio";
 
 interface TransactionRow {
   id: string;

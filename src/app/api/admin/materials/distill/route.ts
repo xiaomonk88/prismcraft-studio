@@ -14,7 +14,7 @@ function normalizeBaseUrl(rawUrl: string): string {
 export async function POST(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   try {

@@ -31,20 +31,21 @@ import {
 } from "lucide-react";
 import type {
   AspectRatioId,
+  ClientUser,
+  GenerateRequestPayload,
   GeneratedImageRecord,
   GenerationTaskRecord,
   IndustryCategory,
   IndustryField,
   IndustryPreset,
   LayoutRegion,
+  PublicModelPricing,
+  PublicSettings,
   QualityLevel,
   StudioMode,
 } from "@/types/studio";
-import { db } from "@/lib/db";
-import { BUILTIN_PRESETS } from "@/lib/templates";
-import { compileProPrompt, compilePrompt } from "@/lib/prompt-compiler";
 import { compileLayoutPrompt, LAYOUT_PRESETS, type LayoutPreset } from "@/lib/layout-presets";
-import { type ClientUser, type PublicSettings } from "./AuthModal";
+import { ChangePasswordModal } from "./ChangePasswordModal";
 import { BillingModal } from "./BillingModal";
 import { IndustryForm } from "./IndustryForm";
 import { ProLayoutCanvas } from "./ProLayoutCanvas";
@@ -54,16 +55,6 @@ import { GalleryGrid } from "./GalleryGrid";
 import { TaskListPanel } from "./TaskListPanel";
 import { ImageLightbox } from "./ImageLightbox";
 
-interface PublicModelPricing {
-  id: string;
-  displayName: string;
-  modelId: string;
-  priceStandard: number;
-  priceHd: number;
-  priceUltra: number;
-  channelName: string;
-}
-
 interface CatalogScene {
   id: string;
   industry: string;
@@ -71,14 +62,33 @@ interface CatalogScene {
   description: string;
   defaultAspectRatio: AspectRatioId;
   defaultStyleId: string;
-  promptHint: string;
   styleSummaryZh: string;
-  styleDnaEn: string;
-  useNativeReference: boolean;
-  fields: IndustryField[] | null;
-  promptTemplate: string;
+  hasStyleDna: boolean;
+  /** Public fields: select option values are option labels; the server maps them to prompt text. */
+  fields: IndustryField[];
   itemCount: number;
 }
+
+interface UserPresetDto {
+  id: string;
+  categoryId: string;
+  sceneId: string;
+  name: string;
+  fieldValues: Record<string, string>;
+  params: { aspectRatio?: string; quality?: string; styleId?: string; negativePrompt?: string };
+}
+
+const EMPTY_PRESET: IndustryPreset = {
+  id: "",
+  industry: "",
+  name: "",
+  description: "",
+  defaultAspectRatio: "3:4",
+  defaultStyleId: "none",
+  defaultQuality: "hd",
+  fields: [],
+  promptTemplate: "",
+};
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   "shopping-bag": ShoppingBag,
@@ -98,24 +108,6 @@ function getCategoryIcon(iconName: string) {
 }
 
 function catalogSceneToPreset(s: CatalogScene): IndustryPreset {
-  const defaultFields: IndustryField[] = [
-    {
-      key: "subject",
-      label: "画面核心主题 / 内容要求",
-      type: "textarea",
-      placeholder:
-        s.promptHint ||
-        `输入你要生成的「${s.name}」具体内容与需求...`,
-      required: true,
-    },
-    {
-      key: "extra",
-      label: "补充细节（可选）",
-      type: "text",
-      placeholder: "例：色调更清新、留白区域清晰、不要多余杂物",
-    },
-  ];
-
   return {
     id: s.id,
     industry: s.industry,
@@ -124,14 +116,39 @@ function catalogSceneToPreset(s: CatalogScene): IndustryPreset {
     defaultAspectRatio: s.defaultAspectRatio || "3:4",
     defaultStyleId: s.defaultStyleId || "none",
     defaultQuality: "hd",
-    fields: Array.isArray(s.fields) && s.fields.length > 0 ? s.fields : defaultFields,
-    promptTemplate:
-      s.promptTemplate || `Create a commercial visual for "${s.name}": {{subject}}. {{extra}}`,
-    learnedStylePrompt: s.styleDnaEn || undefined,
-    isMaterialLibrary: Boolean(s.styleDnaEn || s.itemCount > 0),
+    fields: Array.isArray(s.fields) ? s.fields : [],
+    promptTemplate: "",
+    hasStyleDna: s.hasStyleDna,
+    isMaterialLibrary: Boolean(s.hasStyleDna || s.itemCount > 0),
     materialItemCount: s.itemCount,
     materialSummaryZh: s.styleSummaryZh || undefined,
   };
+}
+
+function userPresetToPreset(p: UserPresetDto, scene: CatalogScene): IndustryPreset {
+  const base = catalogSceneToPreset(scene);
+  return {
+    ...base,
+    id: p.id,
+    name: p.name,
+    description: `基于「${scene.name}」保存的我的模板`,
+    baseSceneId: scene.id,
+    isCustom: true,
+    defaultAspectRatio: (p.params.aspectRatio as AspectRatioId) || base.defaultAspectRatio,
+    defaultStyleId: p.params.styleId || base.defaultStyleId,
+    defaultQuality: (p.params.quality as QualityLevel) || base.defaultQuality,
+    fields: base.fields.map((f) => ({ ...f, defaultValue: p.fieldValues[f.key] ?? f.defaultValue })),
+  };
+}
+
+function summarizeStandard(preset: IndustryPreset, values: Record<string, string>): string {
+  const parts = preset.fields
+    .map((f) => {
+      const v = (values[f.key] ?? f.defaultValue ?? "").trim();
+      return v ? `${f.label.replace(/（可选）|\(可选\)/g, "")}：${v}` : null;
+    })
+    .filter(Boolean);
+  return [preset.name, ...parts].join("｜");
 }
 
 export function ImageStudio() {
@@ -151,11 +168,12 @@ export function ImageStudio() {
 
   // Dynamic Categories, Scenes & Layout Presets State (driven 100% by Admin DB)
   const [categories, setCategories] = useState<IndustryCategory[]>([]);
+  const [categoryNames, setCategoryNames] = useState<Record<string, string>>({});
   const [catalogScenes, setCatalogScenes] = useState<CatalogScene[]>([]);
   const [dynamicLayoutPresets, setDynamicLayoutPresets] = useState<LayoutPreset[]>(LAYOUT_PRESETS);
   const [studioMode, setStudioMode] = useState<StudioMode>("standard");
   const [industry, setIndustry] = useState<string>("travel");
-  const [customPresets, setCustomPresets] = useState<IndustryPreset[]>([]);
+  const [userPresets, setUserPresets] = useState<UserPresetDto[]>([]);
   const [activePresetId, setActivePresetId] = useState<string>("");
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
 
@@ -169,7 +187,8 @@ export function ImageStudio() {
 
   // Generation Parameters
   const [aspectRatio, setAspectRatio] = useState<AspectRatioId>("3:4");
-  const [quality, setQuality] = useState<QualityLevel>("hd");
+  // User's preferred tier; the effective tier is clamped to what the selected model offers
+  const [qualityPref, setQuality] = useState<QualityLevel>("hd");
   const [styleId, setStyleId] = useState<string>("editorial-lifestyle");
   const [count, setCount] = useState<number>(1);
   const [negativePrompt, setNegativePrompt] = useState<string>("");
@@ -185,6 +204,21 @@ export function ImageStudio() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [previewRecord, setPreviewRecord] = useState<GeneratedImageRecord | null>(null);
+  const [adminPreview, setAdminPreview] = useState<{ text: string | null; loading: boolean }>({
+    text: null,
+    loading: false,
+  });
+
+  // "My templates" are stored server-side and rendered on top of their base admin scene
+  const customPresets = useMemo<IndustryPreset[]>(() => {
+    const byId = new Map(catalogScenes.map((sc) => [sc.id, sc]));
+    return userPresets
+      .map((p) => {
+        const scene = byId.get(p.sceneId);
+        return scene && scene.industry === p.categoryId ? userPresetToPreset(p, scene) : null;
+      })
+      .filter((p): p is IndustryPreset => p !== null);
+  }, [userPresets, catalogScenes]);
 
   // Strictly isolate records, tasks, and layout presets to the active top-level industry category!
   const categoryRecords = useMemo(
@@ -265,12 +299,6 @@ export function ImageStudio() {
     setAspectRatio(preset.defaultAspectRatio);
     setStyleId(preset.defaultStyleId);
     setQuality(preset.defaultQuality);
-    if (!preset.isMaterialLibrary) {
-      setLearnedStylePrompt(preset.learnedStylePrompt || "");
-      setLearnedSummaryZh(
-        preset.learnedStylePrompt ? "已加载该自定义模板保存的样图风格基因" : ""
-      );
-    }
 
     const defaults: Record<string, string> = {};
     preset.fields.forEach((f) => {
@@ -283,12 +311,13 @@ export function ImageStudio() {
   useEffect(() => {
     const bootstrap = async () => {
       try {
-        const [meRes, modelsRes, catalogRes, presets] = await Promise.all([
+        const [meRes, modelsRes, catalogRes, presetsRes] = await Promise.all([
           fetch("/api/auth/me"),
           fetch("/api/models"),
           fetch("/api/catalog"),
-          db.customPresets.toArray().catch(() => [] as IndustryPreset[]),
+          fetch("/api/presets"),
         ]);
+        const presetsData = presetsRes.ok ? await presetsRes.json() : { presets: [] };
 
         const meData = await meRes.json();
         const modelsData = await modelsRes.json();
@@ -306,7 +335,8 @@ export function ImageStudio() {
             setSelectedModelId(modelsData.models[0].id);
           }
         }
-        setCustomPresets(presets);
+        setUserPresets(Array.isArray(presetsData.presets) ? presetsData.presets : []);
+        if (catalogData.categoryNames) setCategoryNames(catalogData.categoryNames);
 
         const loadedCats: IndustryCategory[] = Array.isArray(catalogData.categories)
           ? catalogData.categories
@@ -359,12 +389,16 @@ export function ImageStudio() {
     [models, selectedModelId]
   );
 
-  const unitCreditCost = useMemo(() => {
-    if (!selectedModel) return 0;
-    if (quality === "standard") return selectedModel.priceStandard;
-    if (quality === "ultra") return selectedModel.priceUltra;
-    return selectedModel.priceHd;
-  }, [selectedModel, quality]);
+  const quality: QualityLevel = useMemo(() => {
+    const tiers = selectedModel?.tiers || [];
+    if (tiers.length === 0 || tiers.some((t) => t.id === qualityPref)) return qualityPref;
+    return (tiers.find((t) => t.id === "hd") || tiers[0]).id;
+  }, [selectedModel, qualityPref]);
+
+  const unitCreditCost = useMemo(
+    () => selectedModel?.tiers.find((t) => t.id === quality)?.price ?? 0,
+    [selectedModel, quality]
+  );
 
   const totalCreditCost = unitCreditCost * count;
 
@@ -385,7 +419,7 @@ export function ImageStudio() {
     return (
       industryPresets.find((p) => p.id === activePresetId) ||
       industryPresets[0] ||
-      BUILTIN_PRESETS[BUILTIN_PRESETS.length - 1]
+      EMPTY_PRESET
     );
   }, [industryPresets, activePresetId]);
 
@@ -431,91 +465,90 @@ export function ImageStudio() {
   };
 
   const handleSaveCustomPreset = async (name: string) => {
-    const newPreset: IndustryPreset = {
-      ...activePreset,
-      id: `custom-${Date.now()}`,
-      name,
-      description: `基于「${activePreset.name}」保存的自定义行业模板`,
-      defaultAspectRatio: aspectRatio,
-      defaultStyleId: styleId,
-      defaultQuality: quality,
-      fields: activePreset.fields.map((f) => ({
-        ...f,
-        defaultValue: fieldValues[f.key] ?? f.defaultValue ?? "",
-      })),
-      learnedStylePrompt: learnedStylePrompt.trim() || activePreset.learnedStylePrompt || undefined,
-      isCustom: true,
-      isMaterialLibrary: false,
-    };
-    await db.customPresets.put(newPreset);
-    setCustomPresets((prev) => [...prev, newPreset]);
-    setActivePresetId(newPreset.id);
+    const res = await fetch("/api/presets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        categoryId: industry,
+        sceneId: activePreset.baseSceneId || activePreset.id,
+        name,
+        fieldValues,
+        params: { aspectRatio, quality, styleId, negativePrompt },
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.preset) {
+      setErrorBanner(data.error || "保存模板失败");
+      return;
+    }
+    setUserPresets((prev) => [...prev, data.preset as UserPresetDto]);
+    setActivePresetId(data.preset.id);
     showToast(`已保存自定义模板「${name}」`);
   };
 
   const handleDeleteCustomPreset = async (id: string) => {
-    await db.customPresets.delete(id);
-    const remaining = customPresets.filter((p) => p.id !== id);
-    setCustomPresets(remaining);
+    const res = await fetch(`/api/presets?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (!res.ok) {
+      setErrorBanner("删除模板失败，请稍后重试");
+      return;
+    }
+    setUserPresets((prev) => prev.filter((p) => p.id !== id));
     if (activePresetId === id) {
-      const dbScenes = catalogScenes
-        .filter((s) => s.industry === industry)
-        .map(catalogSceneToPreset);
-      const list = [...dbScenes, ...remaining.filter((p) => p.industry === industry)];
-      if (list[0]) applyPresetDefaults(list[0]);
+      const first = catalogScenes.find((sc) => sc.industry === industry);
+      if (first) applyPresetDefaults(catalogSceneToPreset(first));
     }
     showToast("已删除自定义模板");
   };
 
-  // Priority 1: User's own uploaded reference image style DNA
-  // Priority 2 (Standard Mode ONLY): Selected backend Material Library pre-distilled style DNA
-  const activeMaterialDna =
-    studioMode === "standard" && activePreset.isMaterialLibrary
-      ? activePreset.learnedStylePrompt || ""
-      : "";
-  const effectiveStyleDna = learnedStylePrompt.trim() || activeMaterialDna;
+  // Style reference priority (applied server-side):
+  // 1. the user's own uploaded reference images  2. the scene's admin-distilled style (standard mode only)
+  const sceneHasDna = studioMode === "standard" && Boolean(activePreset.hasStyleDna);
   const styleSourceLabel = learnedStylePrompt.trim()
     ? "优先使用：你的自定义参考图风格"
-    : activeMaterialDna
+    : sceneHasDna
       ? `已自动匹配素材库「${activePreset.name}」规范（免额外识图费）`
       : null;
 
-  const { rawPrompt, compiledPrompt } = useMemo(() => {
+  const promptSummary = useMemo(() => {
     if (studioMode === "pro") {
-      const { rawPrompt: proRaw, compiledSpatialText } = compileLayoutPrompt(
-        proSceneSummary,
-        proRegions,
-        aspectRatio
-      );
-      return {
-        rawPrompt: proRaw,
-        compiledPrompt: compileProPrompt(
-          compiledSpatialText,
-          styleId,
-          negativePrompt,
-          effectiveStyleDna
-        ),
-      };
+      return compileLayoutPrompt(proSceneSummary, proRegions, aspectRatio).rawPrompt;
     }
+    return activePreset.id ? summarizeStandard(activePreset, fieldValues) : "";
+  }, [studioMode, proSceneSummary, proRegions, aspectRatio, activePreset, fieldValues]);
 
-    return compilePrompt(
-      activePreset,
-      fieldValues,
-      styleId,
-      negativePrompt,
-      effectiveStyleDna
-    );
-  }, [
-    studioMode,
-    proSceneSummary,
-    proRegions,
-    aspectRatio,
-    activePreset,
-    fieldValues,
+  /** The server compiles the final prompt; we only send ids and what the user entered. */
+  const buildPayload = (): GenerateRequestPayload => ({
+    modelPricingId: selectedModel?.id || "",
+    mode: studioMode,
+    categoryId: industry,
+    sceneId: studioMode === "standard" ? activePreset.baseSceneId || activePreset.id : undefined,
+    userPresetId: studioMode === "standard" && activePreset.isCustom ? activePreset.id : undefined,
+    fieldValues: studioMode === "standard" ? fieldValues : undefined,
+    proSceneSummary: studioMode === "pro" ? proSceneSummary : undefined,
+    layoutRegions: studioMode === "pro" ? proRegions : undefined,
     styleId,
     negativePrompt,
-    effectiveStyleDna,
-  ]);
+    referenceStyleDna: learnedStylePrompt.trim() || undefined,
+    aspectRatio,
+    quality,
+    count,
+    enhancePrompt,
+  });
+
+  const loadAdminPreview = async () => {
+    setAdminPreview((prev) => ({ ...prev, loading: true }));
+    try {
+      const res = await fetch("/api/prompt/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildPayload()),
+      });
+      const data = await res.json();
+      setAdminPreview({ text: data.compiledPrompt || data.error || "预览失败", loading: false });
+    } catch {
+      setAdminPreview({ text: "预览请求失败", loading: false });
+    }
+  };
 
   const handleGenerate = async () => {
     setErrorBanner(null);
@@ -560,26 +593,7 @@ export function ImageStudio() {
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          modelPricingId: selectedModel.id,
-          prompt: compiledPrompt,
-          rawPrompt,
-          negativePrompt,
-          aspectRatio,
-          quality,
-          count,
-          industry,
-          presetId: studioMode === "pro" ? "pro-layout" : activePreset.id,
-          presetName: studioMode === "pro" ? "专业构图画板" : activePreset.name,
-          styleId,
-          fieldValues:
-            studioMode === "pro"
-              ? { _proSceneSummary: proSceneSummary }
-              : fieldValues,
-          mode: studioMode,
-          layoutRegions: studioMode === "pro" ? proRegions : undefined,
-          enhancePrompt,
-        }),
+        body: JSON.stringify(buildPayload()),
       });
 
       const data = await res.json();
@@ -850,11 +864,7 @@ export function ImageStudio() {
                 >
                   {models.map((m) => {
                     const price =
-                      quality === "standard"
-                        ? m.priceStandard
-                        : quality === "ultra"
-                          ? m.priceUltra
-                          : m.priceHd;
+                      m.tiers.find((t) => t.id === quality)?.price ?? m.tiers[0]?.price ?? 0;
                     return (
                       <option key={m.id} value={m.id}>
                         {m.displayName}（{price} 积分/张）
@@ -929,7 +939,12 @@ export function ImageStudio() {
               count={count}
               negativePrompt={negativePrompt}
               enhancePrompt={enhancePrompt}
-              compiledPromptPreview={compiledPrompt}
+              tiers={selectedModel?.tiers || []}
+              actualRatios={selectedModel?.actualRatios || {}}
+              promptSummary={promptSummary}
+              adminPreview={
+                user?.role === "ADMIN" ? { ...adminPreview, onLoad: loadAdminPreview } : undefined
+              }
               onChangeAspectRatio={setAspectRatio}
               onChangeQuality={setQuality}
               onChangeStyle={setStyleId}
@@ -1025,6 +1040,7 @@ export function ImageStudio() {
             {rightTab === "gallery" ? (
               <GalleryGrid
                 categories={categories}
+                categoryNames={categoryNames}
                 activeIndustry={industry}
                 records={categoryRecords}
                 isGenerating={runningPendingImagesInCurrentIndustry > 0}
@@ -1041,6 +1057,7 @@ export function ImageStudio() {
               <TaskListPanel
                 tasks={categoryTasks}
                 categories={categories}
+                categoryNames={categoryNames}
                 onPreviewAsset={setPreviewRecord}
                 onRemixAsset={handleRemix}
               />
@@ -1058,6 +1075,16 @@ export function ImageStudio() {
       )}
 
       {/* Modals */}
+      {user?.mustChangePassword && (
+        <ChangePasswordModal
+          forced
+          onSuccess={() => {
+            setUser((prev) => (prev ? { ...prev, mustChangePassword: false } : prev));
+            window.location.reload();
+          }}
+        />
+      )}
+
       <BillingModal
         open={billingModalOpen}
         onClose={() => setBillingModalOpen(false)}
@@ -1067,6 +1094,7 @@ export function ImageStudio() {
 
       <ImageLightbox
         record={previewRecord}
+        categoryNames={categoryNames}
         onClose={() => setPreviewRecord(null)}
         onToggleFavorite={handleToggleFavorite}
         onRemix={handleRemix}

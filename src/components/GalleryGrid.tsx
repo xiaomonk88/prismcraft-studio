@@ -16,10 +16,11 @@ import {
   Trash2,
 } from "lucide-react";
 import type { GeneratedImageRecord, IndustryCategory } from "@/types/studio";
-import { INDUSTRY_META } from "@/lib/styles";
 
 interface GalleryGridProps {
   categories: IndustryCategory[];
+  /** id -> name for every category, including archived ones */
+  categoryNames?: Record<string, string>;
   activeIndustry: string;
   records: GeneratedImageRecord[];
   isGenerating: boolean;
@@ -37,6 +38,7 @@ type FilterTab = "all" | "favorites";
 
 export function GalleryGrid({
   categories,
+  categoryNames,
   activeIndustry,
   records,
   isGenerating,
@@ -255,9 +257,7 @@ export function GalleryGrid({
             {filteredRecords.map((rec) => {
               const isSelected = selectedIds.has(rec.id);
               const shortLabel =
-                catLabelMap.get(rec.industry) ||
-                INDUSTRY_META[rec.industry]?.shortLabel ||
-                rec.industry;
+                catLabelMap.get(rec.industry) || categoryNames?.[rec.industry] || rec.industry;
               return (
                 <div
                   key={rec.id}

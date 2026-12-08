@@ -2,7 +2,8 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 
-const DATA_DIR = path.join(process.cwd(), "data");
+// Override with PRISMCRAFT_DATA_DIR to keep the database/uploads outside the app directory
+const DATA_DIR = process.env.PRISMCRAFT_DATA_DIR || path.join(process.cwd(), "data");
 const SECRET_FILE = path.join(DATA_DIR, ".app_secret");
 
 function getSecretKey(): Buffer {
@@ -11,24 +12,30 @@ function getSecretKey(): Buffer {
     return crypto.createHash("sha256").update(envSecret).digest();
   }
 
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (!fs.existsSync(/*turbopackIgnore: true*/ DATA_DIR)) {
+    fs.mkdirSync(/*turbopackIgnore: true*/ DATA_DIR, { recursive: true });
   }
 
   let fileSecret = "";
-  if (fs.existsSync(SECRET_FILE)) {
-    fileSecret = fs.readFileSync(SECRET_FILE, "utf-8").trim();
+  if (fs.existsSync(/*turbopackIgnore: true*/ SECRET_FILE)) {
+    fileSecret = fs.readFileSync(/*turbopackIgnore: true*/ SECRET_FILE, "utf-8").trim();
   }
   if (!fileSecret) {
     fileSecret = crypto.randomBytes(32).toString("hex");
-    fs.writeFileSync(SECRET_FILE, fileSecret, { encoding: "utf-8", mode: 0o600 });
+    fs.writeFileSync(/*turbopackIgnore: true*/ SECRET_FILE, fileSecret, { encoding: "utf-8", mode: 0o600 });
   }
 
   return crypto.createHash("sha256").update(fileSecret).digest();
 }
 
+/**
+ * Session-signing key, derived from the app secret with a different label than the
+ * encryption key so the two are never the same bytes.
+ */
 export function getJwtSecretBytes(): Uint8Array {
-  return new Uint8Array(getSecretKey());
+  return new Uint8Array(
+    crypto.createHmac("sha256", getSecretKey()).update("prismcraft-session-jwt-v2").digest()
+  );
 }
 
 export function encryptSecret(plainText: string): string {

@@ -681,9 +681,3 @@ export const BUILTIN_PRESETS: IndustryPreset[] = [
   },
 ];
 
-export function getPresetsByIndustry(
-  industry: string,
-  customPresets: IndustryPreset[] = []
-): IndustryPreset[] {
-  return [...BUILTIN_PRESETS, ...customPresets].filter((p) => p.industry === industry);
-}

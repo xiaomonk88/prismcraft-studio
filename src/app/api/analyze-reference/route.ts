@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/server/auth";
 import { decryptSecret } from "@/lib/server/crypto";
 import { getDb } from "@/lib/server/sqlite";
+import { parseImageDataUrl } from "@/lib/server/storage";
 
 export const maxDuration = 60;
 
@@ -13,7 +14,7 @@ function normalizeBaseUrl(rawUrl: string): string {
 export async function POST(request: NextRequest) {
   const auth = await requireUser();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   try {
@@ -24,6 +25,15 @@ export async function POST(request: NextRequest) {
 
     if (!Array.isArray(images) || images.length === 0) {
       return NextResponse.json({ error: "请先上传至少 1 张参考样图" }, { status: 400 });
+    }
+
+    const validImages: string[] = [];
+    for (const img of images.slice(0, 3)) {
+      const parsed = parseImageDataUrl(img, 6 * 1024 * 1024);
+      if (!parsed.ok) {
+        return NextResponse.json({ error: parsed.error }, { status: 400 });
+      }
+      validImages.push(`data:${parsed.mimeType};base64,${parsed.buffer.toString("base64")}`);
     }
 
     const db = getDb();
@@ -47,7 +57,6 @@ export async function POST(request: NextRequest) {
     }
 
     const apiKey = decryptSecret(channel.encrypted_api_key);
-    const validImages = images.slice(0, 3);
     const endpoint = `${normalizeBaseUrl(channel.base_url)}/chat/completions`;
     const model = channel.chat_model || "gpt-4o-mini";
 

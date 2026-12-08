@@ -14,6 +14,7 @@ export interface SessionUser {
   credits: number;
   totalRecharged: number;
   totalConsumed: number;
+  mustChangePassword: boolean;
   createdAt: number;
 }
 
@@ -64,7 +65,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   const db = getDb();
   const row = db
     .prepare(
-      `SELECT id, username, email, role, status, credits, total_recharged, total_consumed, created_at
+      `SELECT id, username, email, role, status, credits, total_recharged, total_consumed, must_change_password, created_at
        FROM users WHERE id = ?`
     )
     .get(verified.userId) as
@@ -77,6 +78,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
         credits: number;
         total_recharged: number;
         total_consumed: number;
+        must_change_password: number;
         created_at: number;
       }
     | undefined;
@@ -92,13 +94,20 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     credits: row.credits,
     totalRecharged: row.total_recharged,
     totalConsumed: row.total_consumed,
+    mustChangePassword: row.must_change_password === 1,
     createdAt: row.created_at,
   };
 }
 
-export async function requireUser(): Promise<
-  { user: SessionUser; error?: never } | { user?: never; error: string; status: number }
-> {
+type AuthResult =
+  | { user: SessionUser; error?: never; status?: never; code?: never }
+  | { user?: never; error: string; status: number; code?: string };
+
+/**
+ * @param opts.allowPendingPasswordChange  let users who must change their password through
+ *        (only the change-password endpoint should set this).
+ */
+export async function requireUser(opts?: { allowPendingPasswordChange?: boolean }): Promise<AuthResult> {
   const user = await getCurrentUser();
   if (!user) {
     return { error: "请先登录账号", status: 401 };
@@ -106,16 +115,77 @@ export async function requireUser(): Promise<
   if (user.status !== "ACTIVE") {
     return { error: "该账号已被禁用，请联系管理员", status: 403 };
   }
+  if (user.mustChangePassword && !opts?.allowPendingPasswordChange) {
+    return { error: "为了账号安全，请先修改初始密码", status: 403, code: "MUST_CHANGE_PASSWORD" };
+  }
   return { user };
 }
 
-export async function requireAdmin(): Promise<
-  { user: SessionUser; error?: never } | { user?: never; error: string; status: number }
-> {
+export async function requireAdmin(): Promise<AuthResult> {
   const check = await requireUser();
   if (!check.user) return check;
   if (check.user.role !== "ADMIN") {
     return { error: "无管理员权限", status: 403 };
   }
   return { user: check.user };
+}
+
+// ---- Login brute-force protection (in-memory, per process) ----
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 8;
+/** Per-IP limit is looser: many users can share one office/NAT address. */
+const LOGIN_MAX_FAILURES_PER_IP = 30;
+
+declare global {
+  var __prismcraftLoginFailures: Map<string, { count: number; firstAt: number }> | undefined;
+}
+
+function failureMap() {
+  if (!global.__prismcraftLoginFailures) global.__prismcraftLoginFailures = new Map();
+  return global.__prismcraftLoginFailures;
+}
+
+/**
+ * Client IP from proxy headers, or null when unknown (no reverse proxy). Without a proxy every
+ * request would look like the same client, so IP-based limits must be skipped in that case.
+ * Only trust these headers when the app is deployed behind a proxy that sets them.
+ */
+export function getClientIp(headers: Headers): string | null {
+  return (
+    headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    headers.get("x-real-ip")?.trim() ||
+    null
+  );
+}
+
+/** Returns remaining lock minutes if this key is locked, otherwise 0. */
+export function loginLockedMinutes(key: string): number {
+  const entry = failureMap().get(key);
+  if (!entry) return 0;
+  const elapsed = Date.now() - entry.firstAt;
+  if (elapsed > LOGIN_WINDOW_MS) {
+    failureMap().delete(key);
+    return 0;
+  }
+  const limit = key.startsWith("ip:") ? LOGIN_MAX_FAILURES_PER_IP : LOGIN_MAX_FAILURES;
+  return entry.count >= limit ? Math.ceil((LOGIN_WINDOW_MS - elapsed) / 60000) : 0;
+}
+
+export function recordLoginFailure(key: string): void {
+  const map = failureMap();
+  const entry = map.get(key);
+  if (!entry || Date.now() - entry.firstAt > LOGIN_WINDOW_MS) {
+    map.set(key, { count: 1, firstAt: Date.now() });
+  } else {
+    entry.count++;
+  }
+  if (map.size > 5000) {
+    for (const [k, v] of map) {
+      if (Date.now() - v.firstAt > LOGIN_WINDOW_MS) map.delete(k);
+    }
+  }
+}
+
+export function clearLoginFailures(key: string): void {
+  failureMap().delete(key);
 }

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { CopyrightYear } from "@/components/CopyrightYear";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -90,7 +91,7 @@ export default function RegisterPage() {
         </div>
 
         <div className="relative z-10 text-xs text-teal-100/80">
-          © {new Date().getFullYear()} {siteName}
+          © <CopyrightYear /> {siteName}
         </div>
       </div>
 

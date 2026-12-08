@@ -6,14 +6,24 @@ import { DatabaseSync } from "node:sqlite";
 import { BUILTIN_PRESETS } from "@/lib/templates";
 import { LAYOUT_PRESETS } from "@/lib/layout-presets";
 
-const DATA_DIR = path.join(process.cwd(), "data");
+// Override with PRISMCRAFT_DATA_DIR to keep the database/uploads outside the app directory
+const DATA_DIR = process.env.PRISMCRAFT_DATA_DIR || path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "prismcraft.db");
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 declare global {
   var __prismcraftSqlite: DatabaseSync | undefined;
   var __prismcraftSchemaVersion: number | undefined;
+}
+
+const DEFAULT_ADMIN_PASSWORD = "admin123456";
+
+function addColumnIfMissing(db: DatabaseSync, table: string, column: string, ddl: string) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+  }
 }
 
 function initSchema(db: DatabaseSync) {
@@ -235,6 +245,45 @@ function initSchema(db: DatabaseSync) {
     db.exec("ALTER TABLE generation_tasks ADD COLUMN finished_at INTEGER");
   }
 
+  // ---- v6 migrations: soft-deleted categories, model param config, forced password change, user presets ----
+  addColumnIfMissing(db, "users", "must_change_password", "INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(db, "industry_categories", "deleted_at", "INTEGER");
+  addColumnIfMissing(db, "model_pricings", "param_config_json", "TEXT NOT NULL DEFAULT ''");
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS user_presets (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      category_id TEXT NOT NULL,
+      scene_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      field_values_json TEXT NOT NULL DEFAULT '{}',
+      params_json TEXT NOT NULL DEFAULT '{}',
+      created_at INTEGER NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_presets_user ON user_presets(user_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_tasks_status_time ON generation_tasks(status, created_at);
+  `);
+
+  // Admin accounts still using the well-known default password must change it on next login
+  const pwChecked = db
+    .prepare("SELECT value FROM system_settings WHERE key = 'checked_default_admin_pw_v1'")
+    .get() as { value: string } | undefined;
+  if (!pwChecked) {
+    const admins = db
+      .prepare("SELECT id, password_hash FROM users WHERE role = 'ADMIN'")
+      .all() as Array<{ id: string; password_hash: string }>;
+    for (const a of admins) {
+      if (bcrypt.compareSync(DEFAULT_ADMIN_PASSWORD, a.password_hash)) {
+        db.prepare("UPDATE users SET must_change_password = 1 WHERE id = ?").run(a.id);
+      }
+    }
+    db.prepare(
+      "INSERT OR REPLACE INTO system_settings (key, value) VALUES ('checked_default_admin_pw_v1', 'true')"
+    ).run();
+  }
+
   // Seed default dynamic industry categories once
   const catSeeded = db
     .prepare("SELECT value FROM system_settings WHERE key = 'seeded_categories_v1'")
@@ -371,6 +420,7 @@ function initSchema(db: DatabaseSync) {
     site_name: "PrismCraft Studio",
     recharge_notice:
       "当前开放管理员人工充值，请转账后联系管理员核销到账；支付宝/微信在线支付接口已预留。",
+    task_timeout_seconds: "300",
   };
 
   const insertSetting = db.prepare(
@@ -386,21 +436,22 @@ function initSchema(db: DatabaseSync) {
   };
   if (userCountRow.cnt === 0) {
     const adminEmail = process.env.INIT_ADMIN_EMAIL || "admin@prismcraft.local";
-    const adminPassword = process.env.INIT_ADMIN_PASSWORD || "admin123456";
+    const adminPassword = process.env.INIT_ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD;
+    const mustChange = adminPassword === DEFAULT_ADMIN_PASSWORD ? 1 : 0;
     const hash = bcrypt.hashSync(adminPassword, 10);
     const id = `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
     const now = Date.now();
     db.prepare(
-      `INSERT INTO users (id, username, email, password_hash, role, status, credits, total_recharged, total_consumed, created_at)
-       VALUES (?, ?, ?, ?, 'ADMIN', 'ACTIVE', 10000, 10000, 0, ?)`
-    ).run(id, "超级管理员", adminEmail.toLowerCase(), hash, now);
+      `INSERT INTO users (id, username, email, password_hash, role, status, credits, total_recharged, total_consumed, must_change_password, created_at)
+       VALUES (?, ?, ?, ?, 'ADMIN', 'ACTIVE', 10000, 10000, 0, ?, ?)`
+    ).run(id, "超级管理员", adminEmail.toLowerCase(), hash, mustChange, now);
   }
 }
 
 export function getDb(): DatabaseSync {
   if (!global.__prismcraftSqlite) {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!fs.existsSync(/*turbopackIgnore: true*/ DATA_DIR)) {
+      fs.mkdirSync(/*turbopackIgnore: true*/ DATA_DIR, { recursive: true });
     }
     const db = new DatabaseSync(DB_PATH);
     initSchema(db);
@@ -431,6 +482,12 @@ export function setSystemSetting(key: string, value: string): void {
   db.prepare(
     "INSERT INTO system_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
   ).run(key, value);
+}
+
+export function getTaskTimeoutMs(): number {
+  const raw = parseInt(getSystemSettings().task_timeout_seconds || "300", 10);
+  const seconds = Number.isFinite(raw) ? Math.min(Math.max(raw, 30), 1800) : 300;
+  return seconds * 1000;
 }
 
 export function generateId(prefix: string): string {

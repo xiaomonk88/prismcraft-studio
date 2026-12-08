@@ -6,7 +6,7 @@ import { generateId, getDb } from "@/lib/server/sqlite";
 export async function GET(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   const q = request.nextUrl.searchParams.get("q")?.trim().toLowerCase() || "";
@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   try {
@@ -97,8 +97,8 @@ export async function POST(request: NextRequest) {
     db.exec("BEGIN IMMEDIATE");
     try {
       db.prepare(
-        `INSERT INTO users (id, username, email, password_hash, role, status, credits, total_recharged, total_consumed, created_at)
-         VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?, 0, ?)`
+        `INSERT INTO users (id, username, email, password_hash, role, status, credits, total_recharged, total_consumed, must_change_password, created_at)
+         VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?, 0, 1, ?)`
       ).run(id, username, email, hash, role, initialCredits, initialCredits, now);
 
       if (initialCredits > 0) {
@@ -133,7 +133,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   try {
@@ -181,7 +181,11 @@ export async function PATCH(request: NextRequest) {
       }
       if (body.newPassword && body.newPassword.length >= 6) {
         const hash = bcrypt.hashSync(body.newPassword, 10);
-        db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hash, body.id);
+        // The user must pick their own password on next login
+        db.prepare("UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?").run(
+          hash,
+          body.id
+        );
       }
 
       if (body.creditDelta !== undefined && Number(body.creditDelta) !== 0) {

@@ -5,7 +5,7 @@ import { generateId, getDb } from "@/lib/server/sqlite";
 export async function GET() {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   const db = getDb();
@@ -14,6 +14,7 @@ export async function GET() {
       `SELECT c.id, c.name, c.short_name, c.description, c.icon, c.enabled, c.sort_order, c.created_at,
               (SELECT COUNT(*) FROM material_collections m WHERE m.industry = c.id) as scene_count
        FROM industry_categories c
+       WHERE c.deleted_at IS NULL
        ORDER BY c.sort_order ASC, c.created_at ASC`
     )
     .all() as Array<{
@@ -46,7 +47,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   try {
@@ -91,7 +92,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   try {
@@ -111,7 +112,7 @@ export async function PATCH(request: NextRequest) {
 
     const db = getDb();
     const existing = db
-      .prepare("SELECT * FROM industry_categories WHERE id = ?")
+      .prepare("SELECT * FROM industry_categories WHERE id = ? AND deleted_at IS NULL")
       .get(body.id) as Record<string, unknown> | undefined;
 
     if (!existing) {
@@ -144,7 +145,7 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   const id = request.nextUrl.searchParams.get("id");
@@ -152,8 +153,11 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: "缺少类目 ID" }, { status: 400 });
   }
 
+  // Soft delete (archive): the category disappears from the studio and admin lists, but its
+  // scenes, material images and users' historical works are kept and still show its name.
   const db = getDb();
-  db.prepare("DELETE FROM material_collections WHERE industry = ?").run(id);
-  db.prepare("DELETE FROM industry_categories WHERE id = ?").run(id);
+  db.prepare(
+    "UPDATE industry_categories SET deleted_at = ?, enabled = 0 WHERE id = ? AND deleted_at IS NULL"
+  ).run(Date.now(), id);
   return NextResponse.json({ ok: true });
 }

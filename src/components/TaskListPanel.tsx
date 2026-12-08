@@ -22,6 +22,8 @@ import type {
 interface TaskListPanelProps {
   tasks: GenerationTaskRecord[];
   categories: IndustryCategory[];
+  /** id -> name for every category, including archived ones */
+  categoryNames?: Record<string, string>;
   onPreviewAsset: (record: GeneratedImageRecord) => void;
   onRemixAsset: (record: GeneratedImageRecord) => void;
 }
@@ -31,6 +33,7 @@ type TaskFilter = "all" | "running" | "success" | "failed";
 export function TaskListPanel({
   tasks,
   categories,
+  categoryNames,
   onPreviewAsset,
   onRemixAsset,
 }: TaskListPanelProps) {
@@ -44,10 +47,10 @@ export function TaskListPanel({
   };
 
   const catNameMap = useMemo(() => {
-    const m = new Map<string, string>();
+    const m = new Map<string, string>(Object.entries(categoryNames || {}));
     categories.forEach((c) => m.set(c.id, c.name));
     return m;
-  }, [categories]);
+  }, [categories, categoryNames]);
 
   const runningCount = tasks.filter(
     (t) => t.status === "PENDING" || t.status === "RUNNING"

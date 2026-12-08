@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { CopyrightYear } from "@/components/CopyrightYear";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -98,7 +99,7 @@ export default function LoginPage() {
         </div>
 
         <div className="relative z-10 text-xs text-teal-100/80">
-          © {new Date().getFullYear()} {siteName} · 多行业 AI 图像生成工坊
+          © <CopyrightYear /> {siteName} · 多行业 AI 图像生成工坊
         </div>
       </div>
 
@@ -196,11 +197,6 @@ export default function LoginPage() {
               )}
             </div>
 
-            <div className="mt-5 rounded-xl border border-teal-100 bg-[#f6fbfa] p-3.5 text-xs leading-relaxed text-slate-500">
-              初始管理员测试账号：<span className="font-mono font-medium text-teal-700">admin@prismcraft.local</span>
-              <br />
-              初始密码：<span className="font-mono font-medium text-teal-700">admin123456</span>
-            </div>
           </div>
         </div>
       </div>

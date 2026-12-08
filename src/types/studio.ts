@@ -33,16 +33,6 @@ export type AspectRatioId = "1:1" | "16:9" | "9:16" | "4:3" | "3:4";
 
 export type QualityLevel = "standard" | "hd" | "ultra";
 
-export interface ApiProfile {
-  id: string;
-  name: string;
-  baseUrl: string;
-  apiKey: string;
-  imageModel: string;
-  chatModel: string; // Used for optional prompt enhancement/translation
-  createdAt: number;
-}
-
 export interface StylePreset {
   id: string;
   name: string;
@@ -78,6 +68,10 @@ export interface IndustryPreset {
   promptTemplate: string; // Uses {{fieldKey}} placeholders
   learnedStylePrompt?: string; // Optional Style DNA learned from sample images
   isCustom?: boolean;
+  /** For user presets: the admin scene this preset is based on. */
+  baseSceneId?: string;
+  /** True when the scene has admin-distilled style DNA applied server-side. */
+  hasStyleDna?: boolean;
   isMaterialLibrary?: boolean;
   materialItemCount?: number;
   materialSummaryZh?: string;
@@ -101,9 +95,12 @@ export interface GenerationParams {
 export interface GeneratedImageRecord {
   id: string;
   batchId: string;
-  dataUrl: string; // Persisted base64 data URL in IndexedDB so temporary URLs never expire
+  dataUrl: string; // Authenticated server URL (/api/assets/:id)
+  /** Upstream-revised prompt. Only returned to admins. */
   revisedPrompt?: string;
-  compiledPrompt: string;
+  /** Final English prompt sent upstream. Only returned to admins. */
+  compiledPrompt?: string;
+  /** Human readable Chinese summary of what was requested. */
   rawPrompt: string;
   negativePrompt?: string;
   industry: IndustryId;
@@ -114,28 +111,11 @@ export interface GeneratedImageRecord {
   quality: QualityLevel;
   styleId: string;
   model: string;
-  profileName: string;
   fieldValues: Record<string, string>;
   mode?: StudioMode;
   layoutRegions?: LayoutRegion[];
   favorite: boolean;
   createdAt: number;
-}
-
-export interface GenerateApiRequest {
-  baseUrl: string;
-  apiKey: string;
-  model: string;
-  prompt: string;
-  aspectRatio: AspectRatioId;
-  quality: QualityLevel;
-  count: number;
-}
-
-export interface GenerateApiImageResult {
-  dataUrl: string;
-  revisedPrompt?: string;
-  resolvedSize: string;
 }
 
 export type TaskStatus = "PENDING" | "RUNNING" | "SUCCESS" | "PARTIAL" | "FAILED";
@@ -159,4 +139,63 @@ export interface GenerationTaskRecord {
   createdAt: number;
   finishedAt?: number;
   assets: GeneratedImageRecord[];
+}
+
+export interface ClientUser {
+  id: string;
+  username: string;
+  email: string;
+  role: "USER" | "ADMIN";
+  status: "ACTIVE" | "BANNED";
+  credits: number;
+  totalRecharged: number;
+  totalConsumed: number;
+  mustChangePassword?: boolean;
+  createdAt: number;
+}
+
+export interface PublicSettings {
+  allowRegister: boolean;
+  creditsPerYuan: number;
+  registerBonusCredits: number;
+  siteName: string;
+  rechargeNotice: string;
+}
+
+export interface PublicModelTier {
+  id: QualityLevel;
+  price: number;
+}
+
+export interface PublicModelPricing {
+  id: string;
+  displayName: string;
+  modelId: string;
+  /** Only tiers the admin enabled for this model, in display order. */
+  tiers: PublicModelTier[];
+  /** Actual output ratio per requested ratio when they differ, e.g. { "3:4": "2:3" }. */
+  actualRatios: Partial<Record<AspectRatioId, string>>;
+}
+
+/** Body of POST /api/generate and POST /api/prompt/preview. */
+export interface GenerateRequestPayload {
+  modelPricingId: string;
+  mode: StudioMode;
+  categoryId: string;
+  /** Standard mode: admin scene id. */
+  sceneId?: string;
+  /** Standard mode: optional user preset id (based on sceneId). */
+  userPresetId?: string;
+  fieldValues?: Record<string, string>;
+  /** Pro mode */
+  proSceneSummary?: string;
+  layoutRegions?: LayoutRegion[];
+  styleId: string;
+  negativePrompt?: string;
+  /** Style DNA the user extracted from their own reference images. */
+  referenceStyleDna?: string;
+  aspectRatio: AspectRatioId;
+  quality: QualityLevel;
+  count: number;
+  enhancePrompt?: boolean;
 }

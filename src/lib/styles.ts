@@ -1,40 +1,4 @@
-import type { AspectRatioId, IndustryId, QualityLevel, StylePreset } from "@/types/studio";
-
-export const INDUSTRY_META: Record<
-  IndustryId,
-  { label: string; shortLabel: string; description: string; accent: string }
-> = {
-  ecommerce: {
-    label: "电商视觉",
-    shortLabel: "电商",
-    description: "商品主图、棚拍白底图、大促 Banner 背景",
-    accent: "text-teal-600",
-  },
-  social: {
-    label: "自媒体运营",
-    shortLabel: "自媒体",
-    description: "小红书封面、公众号头图、视频缩略图",
-    accent: "text-sky-600",
-  },
-  "ui-brand": {
-    label: "UI 与品牌",
-    shortLabel: "UI 品牌",
-    description: "App 图标、Logo 灵感、3D 官网运营视觉",
-    accent: "text-cyan-600",
-  },
-  travel: {
-    label: "旅游视觉",
-    shortLabel: "旅游",
-    description: "景区风光大片、精品民宿氛围、攻略封面与在地体验",
-    accent: "text-emerald-600",
-  },
-  freeform: {
-    label: "自由创作",
-    shortLabel: "自由",
-    description: "直接编写自定义提示词，不受模板约束",
-    accent: "text-teal-600",
-  },
-};
+import type { AspectRatioId, QualityLevel, StylePreset } from "@/types/studio";
 
 export const ASPECT_RATIOS: Array<{
   id: AspectRatioId;
@@ -125,10 +89,3 @@ export const STYLE_PRESETS: StylePreset[] = [
   },
 ];
 
-export const COMMON_IMAGE_MODELS = [
-  { id: "gpt-image-1", label: "gpt-image-1 (OpenAI 最新图像模型)" },
-  { id: "dall-e-3", label: "dall-e-3 (经典高清绘图)" },
-  { id: "dall-e-2", label: "dall-e-2 (轻量兼容)" },
-  { id: "flux-pro", label: "flux-pro (中转站常见)" },
-  { id: "flux-schnell", label: "flux-schnell (快速生成)" },
-];

@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import {
   ArrowRight,
   Compass,
@@ -15,7 +16,11 @@ import {
 import { getCurrentUser } from "@/lib/server/auth";
 import { getDb, getSystemSettings } from "@/lib/server/sqlite";
 
+// Categories, settings and login state are read per request (never baked in at build time)
+export const instant = false;
+
 export default async function HomePage() {
+  await connection();
   const [user, settings] = await Promise.all([
     getCurrentUser(),
     Promise.resolve(getSystemSettings()),
@@ -26,7 +31,7 @@ export default async function HomePage() {
     .prepare(
       `SELECT id, name, description, icon
        FROM industry_categories
-       WHERE enabled = 1 AND id != 'freeform'
+       WHERE enabled = 1 AND deleted_at IS NULL AND id != 'freeform'
        ORDER BY sort_order ASC, created_at ASC
        LIMIT 8`
     )

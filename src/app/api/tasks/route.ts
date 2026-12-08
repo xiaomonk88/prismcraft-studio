@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/server/auth";
+import type { GeneratedImageRecord } from "@/types/studio";
 import { getDb } from "@/lib/server/sqlite";
+import { ASSET_COLUMNS, mapAssetRow, type AssetRow } from "@/lib/server/assets";
+import { ensureTaskSweeper } from "@/lib/server/generation";
 
 export async function GET() {
   const auth = await requireUser();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
+  ensureTaskSweeper();
   const db = getDb();
 
   const tasks = db
@@ -41,86 +45,34 @@ export async function GET() {
   }>;
 
   const taskIds = tasks.map((t) => t.id);
-  const assetsByTask = new Map<string, Array<Record<string, unknown>>>();
+  const assetsByTask = new Map<string, GeneratedImageRecord[]>();
+  const isAdmin = auth.user.role === "ADMIN";
 
   if (taskIds.length > 0) {
     const placeholders = taskIds.map(() => "?").join(",");
     const assetRows = db
       .prepare(
-        `SELECT id, task_id, raw_prompt, compiled_prompt, revised_prompt, negative_prompt,
-                industry, preset_id, preset_name, aspect_ratio, resolved_size, quality, style_id,
-                model_id, field_values_json, mode, layout_regions_json, favorite, created_at
+        `SELECT ${ASSET_COLUMNS}
          FROM image_assets
          WHERE user_id = ? AND task_id IN (${placeholders})
          ORDER BY created_at ASC`
       )
-      .all(auth.user.id, ...taskIds) as Array<{
-      id: string;
-      task_id: string;
-      raw_prompt: string;
-      compiled_prompt: string;
-      revised_prompt: string | null;
-      negative_prompt: string | null;
-      industry: string;
-      preset_id: string;
-      preset_name: string;
-      aspect_ratio: string;
-      resolved_size: string;
-      quality: string;
-      style_id: string;
-      model_id: string;
-      field_values_json: string;
-      mode: string;
-      layout_regions_json: string | null;
-      favorite: number;
-      created_at: number;
-    }>;
+      .all(auth.user.id, ...taskIds) as unknown as AssetRow[];
 
     for (const r of assetRows) {
-      let fieldValues: Record<string, string> = {};
-      let layoutRegions = undefined;
-      try {
-        fieldValues = JSON.parse(r.field_values_json || "{}");
-      } catch {
-        // ignore
-      }
-      if (r.layout_regions_json) {
-        try {
-          layoutRegions = JSON.parse(r.layout_regions_json);
-        } catch {
-          // ignore
-        }
-      }
       const list = assetsByTask.get(r.task_id) || [];
-      list.push({
-        id: r.id,
-        batchId: r.task_id,
-        dataUrl: `/api/assets/${r.id}`,
-        revisedPrompt: r.revised_prompt || undefined,
-        compiledPrompt: r.compiled_prompt,
-        rawPrompt: r.raw_prompt,
-        negativePrompt: r.negative_prompt || undefined,
-        industry: r.industry,
-        presetId: r.preset_id,
-        presetName: r.preset_name,
-        aspectRatio: r.aspect_ratio,
-        resolvedSize: r.resolved_size,
-        quality: r.quality,
-        styleId: r.style_id,
-        model: r.model_id,
-        profileName: "云端服务",
-        fieldValues,
-        mode: r.mode || "standard",
-        layoutRegions,
-        favorite: r.favorite === 1,
-        createdAt: r.created_at,
-      });
+      list.push(mapAssetRow(r, isAdmin));
       assetsByTask.set(r.task_id, list);
     }
   }
 
+  // Fresh balance (refunds may have landed since the session was read)
+  const bal = db.prepare("SELECT credits FROM users WHERE id = ?").get(auth.user.id) as
+    | { credits: number }
+    | undefined;
+
   return NextResponse.json({
-    credits: auth.user.credits,
+    credits: bal?.credits ?? auth.user.credits,
     tasks: tasks.map((t) => ({
       id: t.id,
       modelId: t.model_id,

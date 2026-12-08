@@ -11,10 +11,12 @@ import {
   X,
 } from "lucide-react";
 import type { GeneratedImageRecord } from "@/types/studio";
-import { INDUSTRY_META, STYLE_PRESETS } from "@/lib/styles";
+import { STYLE_PRESETS } from "@/lib/styles";
 
 interface ImageLightboxProps {
   record: GeneratedImageRecord | null;
+  /** id -> name for every category, including archived ones */
+  categoryNames?: Record<string, string>;
   onClose: () => void;
   onToggleFavorite: (id: string) => void;
   onRemix: (record: GeneratedImageRecord) => void;
@@ -24,6 +26,7 @@ interface ImageLightboxProps {
 
 export function ImageLightbox({
   record,
+  categoryNames,
   onClose,
   onToggleFavorite,
   onRemix,
@@ -34,8 +37,8 @@ export function ImageLightbox({
 
   if (!record) return null;
 
-  const industryInfo = INDUSTRY_META[record.industry] || {
-    label: record.industry,
+  const industryInfo = {
+    label: categoryNames?.[record.industry] || record.industry,
     accent: "text-teal-600",
   };
   const styleInfo = STYLE_PRESETS.find((s) => s.id === record.styleId);
@@ -113,12 +116,23 @@ export function ImageLightbox({
               </div>
             </div>
 
-            {/* Compiled Prompt */}
+            {/* Human readable summary (always visible) */}
+            {record.rawPrompt && (
+              <div>
+                <div className="mb-1.5 font-semibold text-slate-700">生成内容摘要</div>
+                <div className="rounded-xl border border-slate-200/80 bg-[#f6fbfa] p-3 leading-relaxed text-slate-600">
+                  {record.rawPrompt}
+                </div>
+              </div>
+            )}
+
+            {/* Compiled Prompt (admins only — the API omits it for normal users) */}
+            {record.compiledPrompt && (
             <div>
               <div className="mb-1.5 flex items-center justify-between">
-                <span className="font-semibold text-slate-700">最终生图 Prompt</span>
+                <span className="font-semibold text-slate-700">最终生图 Prompt（仅管理员可见）</span>
                 <button
-                  onClick={() => handleCopy(record.compiledPrompt, "compiled")}
+                  onClick={() => handleCopy(record.compiledPrompt || "", "compiled")}
                   className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-teal-600"
                 >
                   {copiedField === "compiled" ? (
@@ -138,6 +152,7 @@ export function ImageLightbox({
                 {record.compiledPrompt}
               </div>
             </div>
+            )}
 
             {/* Revised Prompt if returned by DALL-E 3 */}
             {record.revisedPrompt && (

@@ -6,7 +6,7 @@ import { PAYMENT_PROVIDERS, type PaymentProviderId } from "@/lib/server/payment"
 export async function POST(request: NextRequest) {
   const auth = await requireUser();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   try {

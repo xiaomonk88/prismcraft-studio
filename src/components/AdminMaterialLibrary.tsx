@@ -252,7 +252,13 @@ export function AdminMaterialLibrary({
   };
 
   const handleDeleteCategory = async (cat: AdminCategoryRow) => {
-    if (!window.confirm(`确定删除类目「${cat.name}」及其下属全部 ${cat.sceneCount} 个细分场景吗？`)) {
+    if (
+      !window.confirm(
+        `确定删除类目「${cat.name}」吗？
+
+删除后该类目及其 ${cat.sceneCount} 个细分场景将从前台和后台列表中隐藏；用户已生成的历史作品会保留，并继续显示原类目名称。`
+      )
+    ) {
       return;
     }
     await fetch(`/api/admin/categories?id=${cat.id}`, { method: "DELETE" });

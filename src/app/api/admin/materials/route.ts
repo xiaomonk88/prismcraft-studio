@@ -6,7 +6,7 @@ import { deleteImageFile } from "@/lib/server/storage";
 export async function GET() {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   const db = getDb();
@@ -16,6 +16,7 @@ export async function GET() {
               prompt_hint, style_summary_zh, style_dna_en, use_native_reference,
               enabled, last_distilled_at, distilled_count, sort_order, created_at
        FROM material_collections
+       WHERE industry NOT IN (SELECT id FROM industry_categories WHERE deleted_at IS NOT NULL)
        ORDER BY sort_order ASC, created_at DESC`
     )
     .all() as Array<{
@@ -92,7 +93,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   try {
@@ -143,7 +144,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   try {
@@ -209,7 +210,7 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   const id = request.nextUrl.searchParams.get("id");

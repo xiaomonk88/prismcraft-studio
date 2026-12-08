@@ -1,18 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/server/auth";
 import { generateId, getDb } from "@/lib/server/sqlite";
+import { parseParamConfig, sanitizeParamConfig } from "@/lib/model-config";
 
 export async function GET() {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   const db = getDb();
   const rows = db
     .prepare(
       `SELECT m.id, m.channel_id, m.display_name, m.model_id, m.price_standard, m.price_hd, m.price_ultra,
-              m.enabled, m.sort_order, m.created_at, c.name as channel_name
+              m.enabled, m.sort_order, m.created_at, m.param_config_json, c.name as channel_name
        FROM model_pricings m
        LEFT JOIN api_channels c ON c.id = m.channel_id
        ORDER BY m.sort_order ASC, m.created_at DESC`
@@ -28,6 +29,7 @@ export async function GET() {
     enabled: number;
     sort_order: number;
     created_at: number;
+    param_config_json: string;
     channel_name: string | null;
   }>;
 
@@ -44,6 +46,7 @@ export async function GET() {
       enabled: r.enabled === 1,
       sortOrder: r.sort_order,
       createdAt: r.created_at,
+      paramConfig: parseParamConfig(r.param_config_json, r.model_id),
     })),
   });
 }
@@ -51,7 +54,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   try {
@@ -132,7 +135,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   try {
@@ -146,6 +149,7 @@ export async function PATCH(request: NextRequest) {
       priceUltra?: number;
       sortOrder?: number;
       enabled?: boolean;
+      paramConfig?: unknown;
     };
 
     if (!body.id) {
@@ -165,6 +169,7 @@ export async function PATCH(request: NextRequest) {
           price_ultra: number;
           enabled: number;
           sort_order: number;
+          param_config_json: string;
         }
       | undefined;
 
@@ -174,7 +179,8 @@ export async function PATCH(request: NextRequest) {
 
     db.prepare(
       `UPDATE model_pricings
-       SET channel_id = ?, display_name = ?, model_id = ?, price_standard = ?, price_hd = ?, price_ultra = ?, enabled = ?, sort_order = ?
+       SET channel_id = ?, display_name = ?, model_id = ?, price_standard = ?, price_hd = ?, price_ultra = ?, enabled = ?, sort_order = ?,
+           param_config_json = ?
        WHERE id = ?`
     ).run(
       body.channelId || existing.channel_id,
@@ -191,6 +197,9 @@ export async function PATCH(request: NextRequest) {
         : existing.price_ultra,
       typeof body.enabled === "boolean" ? (body.enabled ? 1 : 0) : existing.enabled,
       body.sortOrder !== undefined ? Math.round(Number(body.sortOrder) || 10) : existing.sort_order,
+      body.paramConfig !== undefined
+        ? JSON.stringify(sanitizeParamConfig(body.paramConfig, body.modelId?.trim() || existing.model_id))
+        : existing.param_config_json,
       body.id
     );
 
@@ -206,7 +215,7 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.user) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error, code: auth.code }, { status: auth.status });
   }
 
   const id = request.nextUrl.searchParams.get("id");

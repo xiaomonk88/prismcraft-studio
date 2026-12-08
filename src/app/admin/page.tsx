@@ -32,6 +32,9 @@ import {
 
 import { AdminMaterialLibrary } from "@/components/AdminMaterialLibrary";
 import { AdminLayoutPresets } from "@/components/AdminLayoutPresets";
+import { ChangePasswordModal } from "@/components/ChangePasswordModal";
+import { AdminModelEditModal } from "@/components/AdminModelEditModal";
+import type { ModelParamConfig } from "@/lib/model-config";
 
 type AdminTab = "overview" | "channels" | "models" | "materials" | "layouts" | "users" | "settings";
 
@@ -66,6 +69,7 @@ interface ModelRow {
   priceUltra: number;
   enabled: boolean;
   sortOrder: number;
+  paramConfig: ModelParamConfig;
 }
 
 interface UserRow {
@@ -114,6 +118,8 @@ const TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
 export default function AdminDashboardPage() {
   const [tab, setTab] = useState<AdminTab>("overview");
   const [authorized, setAuthorized] = useState<boolean | null>(null);
+  const [mustChangePassword, setMustChangePassword] = useState(false);
+  const [editingModel, setEditingModel] = useState<ModelRow | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -203,6 +209,11 @@ export default function AdminDashboardPage() {
         return;
       }
       setAuthorized(true);
+      if (meData.user.mustChangePassword) {
+        // All admin APIs are blocked until the initial password is changed
+        setMustChangePassword(true);
+        return;
+      }
 
       const [ovRes, chRes, mdRes, usRes, stRes] = await Promise.all([
         fetch("/api/admin/overview"),
@@ -568,6 +579,20 @@ export default function AdminDashboardPage() {
     );
   }
 
+  if (authorized && mustChangePassword) {
+    return (
+      <div className="min-h-screen bg-[#f3f9f8]">
+        <ChangePasswordModal
+          forced
+          onSuccess={() => {
+            setMustChangePassword(false);
+            loadAll();
+          }}
+        />
+      </div>
+    );
+  }
+
   if (!authorized) {
     return (
       <div className="flex h-screen flex-col items-center justify-center bg-[#f3f9f8] p-6 text-center">
@@ -576,7 +601,7 @@ export default function AdminDashboardPage() {
         </div>
         <h1 className="mt-5 text-xl font-bold text-slate-900">需要管理员权限</h1>
         <p className="mt-2 text-sm text-slate-500">
-          请先使用管理员账号登录（初始账号：admin@prismcraft.local / admin123456）
+          请先使用管理员账号登录
         </p>
         <Link
           href="/login"
@@ -605,6 +630,17 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="flex min-h-screen w-full bg-[#f3f9f8] text-slate-800">
+      {editingModel && (
+        <AdminModelEditModal
+          model={editingModel}
+          onClose={() => setEditingModel(null)}
+          onSaved={() => {
+            setEditingModel(null);
+            notify("模型定价与参数已更新");
+            loadAll();
+          }}
+        />
+      )}
       {/* Grand Fixed Left Sidebar */}
       <aside className="sticky top-0 hidden h-screen w-68 shrink-0 flex-col justify-between border-r border-teal-100 bg-white lg:flex">
         <div>
@@ -1031,13 +1067,25 @@ export default function AdminDashboardPage() {
                           </td>
                           <td className="px-6 py-4 text-slate-600">{m.channelName}</td>
                           <td className="px-6 py-4 font-mono font-semibold text-teal-700">
-                            {m.priceStandard} 积分
+                            {m.paramConfig.tiers.standard.enabled ? (
+                              `${m.priceStandard} 积分`
+                            ) : (
+                              <span className="font-sans text-xs font-normal text-slate-400">未开启</span>
+                            )}
                           </td>
                           <td className="px-6 py-4 font-mono font-semibold text-teal-700">
-                            {m.priceHd} 积分
+                            {m.paramConfig.tiers.hd.enabled ? (
+                              `${m.priceHd} 积分`
+                            ) : (
+                              <span className="font-sans text-xs font-normal text-slate-400">未开启</span>
+                            )}
                           </td>
                           <td className="px-6 py-4 font-mono font-semibold text-teal-700">
-                            {m.priceUltra} 积分
+                            {m.paramConfig.tiers.ultra.enabled ? (
+                              `${m.priceUltra} 积分`
+                            ) : (
+                              <span className="font-sans text-xs font-normal text-slate-400">未开启</span>
+                            )}
                           </td>
                           <td className="px-6 py-4">
                             <span
@@ -1052,6 +1100,13 @@ export default function AdminDashboardPage() {
                           </td>
                           <td className="px-6 py-4 text-right">
                             <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingModel(m)}
+                                className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-100"
+                              >
+                                编辑
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => handleToggleModel(m)}
