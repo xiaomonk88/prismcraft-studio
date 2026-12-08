@@ -51,7 +51,7 @@ export default function LoginPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.user) {
-        throw new Error(data.error || "登录失败，请检查邮箱与密码");
+        throw new Error(data.error || "邮箱或密码错误");
       }
       router.push("/studio");
     } catch (err) {
@@ -77,18 +77,15 @@ export default function LoginPage() {
 
         <div className="relative z-10 max-w-md space-y-6">
           <h1 className="text-4xl font-bold leading-tight">
-            商业级多行业
+            AI 商业图
             <br />
-            AI 视觉创作平台
+            几分钟出片
           </h1>
-          <p className="text-sm leading-relaxed text-teal-50/90">
-            专为电商视觉、自媒体运营、UI 品牌与旅游行业打造。内置所见即所得专业构图画板与参考样图风格学习，所想即所得。
-          </p>
           <div className="space-y-3 pt-2 text-sm text-teal-50">
             {[
-              "四大高频行业专业模板，开箱即用",
-              "专业画板构图模式，自由拖拽前景/中景/远景/留白",
-              "按需积分透明计费，上游失败自动全额退还",
+              "行业场景模板，开箱即用",
+              "上传商品图，外观不变",
+              "按张计费，失败退款",
             ].map((item) => (
               <div key={item} className="flex items-center gap-2.5">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-200" />
@@ -99,7 +96,7 @@ export default function LoginPage() {
         </div>
 
         <div className="relative z-10 text-xs text-teal-100/80">
-          © <CopyrightYear /> {siteName} · 多行业 AI 图像生成工坊
+          © <CopyrightYear /> {siteName}
         </div>
       </div>
 
@@ -118,14 +115,11 @@ export default function LoginPage() {
 
           <div className="rounded-3xl border border-teal-100 bg-white p-8 shadow-xl shadow-teal-900/5 sm:p-10">
             <h2 className="text-2xl font-bold text-slate-900">欢迎回来</h2>
-            <p className="mt-1.5 text-sm text-slate-500">
-              登录你的账号，立即进入 AI 图像生成工作台
-            </p>
 
             <form onSubmit={handleSubmit} className="mt-7 space-y-5">
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  邮箱地址
+                  邮箱
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -142,7 +136,7 @@ export default function LoginPage() {
 
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  登录密码
+                  密码
                 </label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -152,7 +146,7 @@ export default function LoginPage() {
                     minLength={6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="请输入密码"
+                    placeholder="密码"
                     className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] py-3 pr-4 pl-10 text-sm text-slate-800 outline-none transition focus:border-teal-400 focus:bg-white focus:ring-2 focus:ring-teal-500/15"
                   />
                 </div>
@@ -174,7 +168,7 @@ export default function LoginPage() {
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <>
-                    <span>登录并进入工作台</span>
+                    <span>登录</span>
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
@@ -190,10 +184,10 @@ export default function LoginPage() {
                   href="/register"
                   className="font-semibold text-teal-600 hover:text-teal-700"
                 >
-                  没有账号？立即注册
+                  注册账号
                 </Link>
               ) : (
-                <span className="text-xs text-slate-400">当前暂未开放自主注册</span>
+                <span className="text-xs text-slate-400">暂未开放注册</span>
               )}
             </div>
 

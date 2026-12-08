@@ -204,11 +204,8 @@ export function GalleryGrid({
               </div>
               <div>
                 <h3 className="text-sm font-semibold text-slate-800">
-                  登录账号，开启云端多行业 AI 图像创作
+                  登录后开始创作
                 </h3>
-                <p className="mt-1 text-xs text-slate-500">
-                  登录后可查看积分余额、选择多款商业级生图模型，并在服务端持久化保存你的全部作品。
-                </p>
               </div>
             </div>
             <button
@@ -216,7 +213,7 @@ export function GalleryGrid({
               onClick={onOpenAuth}
               className="shrink-0 rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-teal-500/20 transition hover:from-teal-600 hover:to-sky-600"
             >
-              立即登录 / 注册
+              登录 / 注册
             </button>
           </div>
         )}
@@ -227,11 +224,9 @@ export function GalleryGrid({
               <ImageIcon className="h-8 w-8" />
             </div>
             <h3 className="mt-4 text-sm font-semibold text-slate-700">
-              {records.length === 0 ? "作品画廊还是空的" : "当前筛选下暂无作品"}
+              {records.length === 0 ? "还没有作品" : "暂无匹配作品"}
             </h3>
-            <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-slate-500">
-              在左侧选择「电商 / 自媒体 / UI 品牌」行业模板并填写主体内容，点击生成即可在此实时查看与管理你的作品。
-            </p>
+            <p className="mt-1.5 text-xs text-slate-500">在左侧填写参数后点击生成</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -245,10 +240,10 @@ export function GalleryGrid({
                   <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-teal-100/50 via-transparent to-sky-100/50" />
                   <Loader2 className="h-7 w-7 animate-spin text-teal-500" />
                   <span className="mt-3 text-xs font-semibold text-slate-700">
-                    正在绘制第 {idx + 1} / {pendingCount} 张...
+                    生成中 {idx + 1}/{pendingCount}
                   </span>
                   <span className="mt-1 text-[11px] text-slate-400">
-                    高清出图通常需要 10~30 秒
+                    约 30 秒 ~ 数分钟
                   </span>
                 </div>
               ))}
@@ -323,7 +318,7 @@ export function GalleryGrid({
                               onRemix(rec);
                             }}
                             className="rounded-lg bg-white/20 p-1.5 text-white backdrop-blur transition hover:bg-white/35"
-                            title="一键复用参数"
+                            title="复用参数"
                           >
                             <RotateCcw className="h-3.5 w-3.5" />
                           </button>
@@ -348,7 +343,7 @@ export function GalleryGrid({
                               onPreview(rec);
                             }}
                             className="rounded-lg bg-white/20 p-1.5 text-white backdrop-blur transition hover:bg-white/35"
-                            title="查看大图与参数"
+                            title="查看大图"
                           >
                             <Maximize2 className="h-3.5 w-3.5" />
                           </button>

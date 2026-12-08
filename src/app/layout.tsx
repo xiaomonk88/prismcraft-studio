@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PrismCraft Studio · 多行业 AI 图像生成工坊",
+  title: "PrismCraft Studio · AI 商业图生成",
   description:
-    "自定义接入 OpenAI 兼容 API Token，支持电商视觉、自媒体运营、UI 品牌等多行业模板与多图批量生成。",
+    "电商主图、自媒体封面、品牌视觉，选场景即可生成商业级图片。",
 };
 
 export default function RootLayout({

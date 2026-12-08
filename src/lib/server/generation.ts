@@ -370,7 +370,7 @@ export function sweepStaleTasks(): number {
         settleTask(
           { taskId: t.id, userId: t.user_id, unitPrice, count: t.requested_count },
           [],
-          "任务超时或服务重启中断，已自动全额退款"
+          "任务超时，已全额退款"
         )
       ) {
         count++;

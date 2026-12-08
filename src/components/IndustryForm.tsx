@@ -39,14 +39,14 @@ export function IndustryForm({
       {/* Compact Dropdown Sub-preset Selector */}
       <div className="rounded-2xl border border-teal-100/90 bg-white p-4 shadow-xs">
         <div className="mb-2 flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-700">行业细分场景</span>
+          <span className="text-xs font-semibold text-slate-700">场景</span>
           <div className="flex items-center gap-1.5">
             {activePreset.isCustom && (
               <button
                 type="button"
                 onClick={() => onDeleteCustomPreset(activePreset.id)}
                 className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-rose-500 transition hover:bg-rose-50"
-                title="删除此自定义模板"
+                title="删除模板"
               >
                 <Trash2 className="h-3 w-3" />
                 删除
@@ -58,7 +58,7 @@ export function IndustryForm({
               className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-teal-600 transition hover:bg-teal-50"
             >
               <BookmarkPlus className="h-3.5 w-3.5" />
-              存为我的模板
+              存为模板
             </button>
           </div>
         </div>
@@ -69,7 +69,7 @@ export function IndustryForm({
               type="text"
               value={customName}
               onChange={(e) => setCustomName(e.target.value)}
-              placeholder="输入自定义模板名称..."
+              placeholder="模板名称"
               className="flex-1 rounded-lg border border-teal-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-teal-500"
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
@@ -97,11 +97,7 @@ export function IndustryForm({
           className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-3 py-2.5 text-xs font-semibold text-slate-800 outline-none transition focus:border-teal-400 focus:bg-white focus:ring-2 focus:ring-teal-500/15"
         >
           {presets.map((preset) => {
-            const tag = preset.isCustom
-              ? " [我的模板]"
-              : preset.materialItemCount && preset.materialItemCount > 0
-                ? ` [素材库·${preset.materialItemCount}图]`
-                : "";
+            const tag = preset.isCustom ? "（我的）" : "";
             return (
               <option key={preset.id} value={preset.id} className="bg-white text-slate-800">
                 {preset.name}
@@ -112,7 +108,7 @@ export function IndustryForm({
         </select>
 
         {activePreset.description && (
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+          <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-slate-500" title={activePreset.description}>
             {activePreset.description}
           </p>
         )}
@@ -122,7 +118,7 @@ export function IndustryForm({
       <div className="space-y-3 rounded-2xl border border-teal-100/90 bg-white p-4 shadow-xs">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
           <Sparkles className="h-3.5 w-3.5 text-teal-500" />
-          <span>场景参数配置</span>
+          <span>参数</span>
         </div>
 
         {activePreset.fields.map((field) => {

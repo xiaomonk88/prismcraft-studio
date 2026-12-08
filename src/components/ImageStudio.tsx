@@ -140,7 +140,7 @@ function userPresetToPreset(p: UserPresetDto, scene: CatalogScene): IndustryPres
     ...base,
     id: p.id,
     name: p.name,
-    description: `基于「${scene.name}」保存的我的模板`,
+    description: `基于「${scene.name}」`,
     baseSceneId: scene.id,
     isCustom: true,
     defaultAspectRatio: (p.params.aspectRatio as AspectRatioId) || base.defaultAspectRatio,
@@ -564,18 +564,18 @@ export function ImageStudio() {
     });
     const data = await res.json();
     if (!res.ok || !data.preset) {
-      setErrorBanner(data.error || "保存模板失败");
+      setErrorBanner(data.error || "保存失败");
       return;
     }
     setUserPresets((prev) => [...prev, data.preset as UserPresetDto]);
     setActivePresetId(data.preset.id);
-    showToast(`已保存自定义模板「${name}」`);
+    showToast(`已保存「${name}」`);
   };
 
   const handleDeleteCustomPreset = async (id: string) => {
     const res = await fetch(`/api/presets?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     if (!res.ok) {
-      setErrorBanner("删除模板失败，请稍后重试");
+      setErrorBanner("删除失败");
       return;
     }
     setUserPresets((prev) => prev.filter((p) => p.id !== id));
@@ -583,16 +583,16 @@ export function ImageStudio() {
       const first = catalogScenes.find((sc) => sc.industry === industry);
       if (first) applyPresetDefaults(catalogSceneToPreset(first));
     }
-    showToast("已删除自定义模板");
+    showToast("已删除");
   };
 
   // Style reference priority (applied server-side):
   // 1. the user's own uploaded reference images  2. the scene's admin-distilled style (standard mode only)
   const sceneHasDna = studioMode === "standard" && Boolean(activePreset.hasStyleDna);
   const styleSourceLabel = learnedStylePrompt.trim()
-    ? "优先使用：你的自定义参考图风格"
+    ? "使用你的参考图风格"
     : sceneHasDna
-      ? `已自动匹配素材库「${activePreset.name}」规范（免额外识图费）`
+      ? `已套用「${activePreset.name}」风格`
       : null;
 
   const promptSummary = useMemo(() => {
@@ -602,7 +602,7 @@ export function ImageStudio() {
     if (!activePreset.id) return "";
     const base = summarizeStandard(activePreset, fieldValues);
     return effectiveAddText
-      ? `${base}｜添加文字：${effectiveAddText}（${effectivePlacement === "product" ? "印在商品上" : "作为画面标题"}）`
+      ? `${base}｜文字：${effectiveAddText}（${effectivePlacement === "product" ? "印在商品上" : "画面标题"}）`
       : base;
   }, [studioMode, proSceneSummary, proRegions, aspectRatio, activePreset, fieldValues, effectiveAddText, effectivePlacement]);
 
@@ -652,13 +652,13 @@ export function ImageStudio() {
     }
 
     if (!selectedModel) {
-      setErrorBanner("当前没有可用的生图模型，请联系管理员在后台配置 API 渠道与模型定价");
+      setErrorBanner("暂无可用模型，请联系管理员");
       return;
     }
 
     if (user.credits < totalCreditCost) {
       setErrorBanner(
-        `积分余额不足（本次需要 ${totalCreditCost} 积分，当前剩余 ${user.credits} 积分），请先充值`
+        `积分不足：需要 ${totalCreditCost}，剩余 ${user.credits}`
       );
       setBillingModalOpen(true);
       return;
@@ -667,19 +667,19 @@ export function ImageStudio() {
     if (studioMode === "pro") {
       const hasValidRegion = proRegions.some((r) => r.content.trim().length > 0);
       if (!hasValidRegion && !proSceneSummary.trim()) {
-        setErrorBanner("请在专业画板中至少添加一个区域框并填写画面内容");
+        setErrorBanner("请至少添加一个区域并填写内容");
         return;
       }
     } else {
       if (activeSubjectMode === "required" && !subjectUploadId) {
-        setErrorBanner("该场景需要先上传主体图（商品 / 人物照片）");
+        setErrorBanner("请先上传主体图");
         return;
       }
       const missingRequired = activePreset.fields.find(
         (f) => f.required && !fieldValues[f.key]?.trim()
       );
       if (missingRequired) {
-        setErrorBanner(`请先填写必填项「${missingRequired.label}」`);
+        setErrorBanner(`请填写「${missingRequired.label}」`);
         return;
       }
     }
@@ -701,19 +701,19 @@ export function ImageStudio() {
 
       if (res.status === 402) {
         setBillingModalOpen(true);
-        throw new Error(data.error || "积分余额不足，请先充值");
+        throw new Error(data.error || "积分不足");
       }
 
       if (!res.ok || !data.task) {
-        throw new Error(data.error || "创建生图任务失败");
+        throw new Error(data.error || "提交失败");
       }
 
       setTasks((prev) => [data.task as GenerationTaskRecord, ...prev]);
       showToast(
-        `任务已加入队列（预扣 ${totalCreditCost} 积分），你可以继续发起新任务！`
+        `已提交，预扣 ${totalCreditCost} 积分`
       );
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : "提交任务发生未知错误");
+      setErrorBanner(err instanceof Error ? err.message : "提交失败");
     } finally {
       setIsSubmitting(false);
     }
@@ -739,7 +739,7 @@ export function ImageStudio() {
   const handleDeleteRecord = async (id: string) => {
     await fetch(`/api/assets?id=${id}`, { method: "DELETE" });
     setRecords((prev) => prev.filter((r) => r.id !== id));
-    showToast("已删除该条生成记录");
+    showToast("已删除");
   };
 
   const handleRemix = (record: GeneratedImageRecord) => {
@@ -765,11 +765,11 @@ export function ImageStudio() {
     if (record.subjectUploadId) {
       setSubjectPref(record.subjectUploadId);
       if (!uploads.some((u) => u.id === record.subjectUploadId)) {
-        showToast("已回填参数；原作品使用的主体图已从「我的素材」删除，请重新上传");
+        showToast("已回填，原主体图已删除，请重新上传");
         return;
       }
     }
-    showToast("已一键回填该作品的全部参数与构图");
+    showToast("已回填参数");
   };
 
   const handleDownloadSingle = (record: GeneratedImageRecord) => {
@@ -790,9 +790,6 @@ export function ImageStudio() {
           <div className="flex items-center gap-2">
             <span className="text-sm font-bold tracking-tight text-slate-800">
               {publicSettings.siteName}
-            </span>
-            <span className="hidden rounded-md border border-teal-200 bg-teal-50 px-1.5 py-0.5 text-[10px] font-medium text-teal-700 xl:inline-block">
-              多行业 AI 视觉平台
             </span>
           </div>
         </Link>
@@ -828,12 +825,12 @@ export function ImageStudio() {
                 type="button"
                 onClick={() => setBillingModalOpen(true)}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 transition hover:bg-teal-100/80"
-                title="查看账单与充值"
+                title="账单与充值"
               >
                 <Coins className="h-3.5 w-3.5 text-teal-600" />
                 <span className="font-mono">{user.credits}</span>
                 <span className="hidden text-[11px] font-normal text-teal-600 sm:inline">
-                  积分 · 充值
+                  充值
                 </span>
               </button>
 
@@ -843,7 +840,7 @@ export function ImageStudio() {
                   className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100/80"
                 >
                   <Shield className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">管理后台</span>
+                  <span className="hidden sm:inline">后台</span>
                 </Link>
               )}
 
@@ -865,7 +862,7 @@ export function ImageStudio() {
               className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:from-teal-600 hover:to-sky-600"
             >
               <LogIn className="h-3.5 w-3.5" />
-              登录 / 注册
+              登录
             </Link>
           )}
         </div>
@@ -903,9 +900,6 @@ export function ImageStudio() {
                 <h1 className="text-sm font-semibold text-slate-800">
                   {activeCategory?.name || "AI 图像创作"}
                 </h1>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {activeCategory?.description || "选择行业场景与模型参数开始生成"}
-                </p>
               </div>
 
               {/* Mode Segmented Toggle */}
@@ -920,7 +914,7 @@ export function ImageStudio() {
                   }`}
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5 text-teal-500" />
-                  普通模式（模板表单）
+                  普通模式
                 </button>
                 <button
                   type="button"
@@ -932,7 +926,7 @@ export function ImageStudio() {
                   }`}
                 >
                   <Grid3X3 className="h-3.5 w-3.5" />
-                  专业模式（画板构图）
+                  专业模式
                 </button>
               </div>
             </div>
@@ -942,7 +936,7 @@ export function ImageStudio() {
               <div className="mb-2 flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                   <Cpu className="h-3.5 w-3.5 text-sky-500" />
-                  生图模型与单价
+                  模型
                 </span>
                 {selectedModel && (
                   <span className="font-mono text-[11px] font-semibold text-teal-600">
@@ -954,16 +948,16 @@ export function ImageStudio() {
               {availableModels.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/70 p-3 text-xs text-amber-800">
                   {models.length === 0
-                    ? "管理员尚未上架生图模型。"
+                    ? "暂无可用模型"
                     : needsEditModel
-                      ? "当前类目暂无支持主体图的生图模型。"
-                      : "当前类目暂无可用的生图模型。"}
+                      ? "暂无支持主体图的模型"
+                      : "该类目暂无可用模型"}
                   {user?.role === "ADMIN" && (
                     <Link
                       href="/admin"
                       className="ml-1 font-semibold text-teal-700 underline hover:text-teal-800"
                     >
-                      去后台配置 API 渠道与定价 →
+                      去配置 →
                     </Link>
                   )}
                 </div>
@@ -979,7 +973,7 @@ export function ImageStudio() {
                       (subjectUploadId ? subjectExtraCredits : 0);
                     return (
                       <option key={m.id} value={m.id}>
-                        {m.displayName}（{price} 积分/张）
+                        {m.displayName} · {price} 积分
                       </option>
                     );
                   })}
@@ -1002,7 +996,7 @@ export function ImageStudio() {
                 />
               ) : (
                 <div className="rounded-2xl border border-dashed border-teal-200 bg-white p-5 text-center text-xs text-slate-500">
-                  该行业类目下暂未启用细分场景，请切换其他类目或在后台添加场景。
+                  该类目暂无场景
                 </div>
               )
             ) : (
@@ -1110,14 +1104,14 @@ export function ImageStudio() {
               {isSubmitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>正在创建任务...</span>
+                  <span>提交中...</span>
                 </>
               ) : (
                 <>
                   <Wand2 className="h-4 w-4" />
                   <span>
-                    立即生成 {count > 1 ? `(${count} 张)` : "单图"} ·{" "}
-                    {selectedModel ? `消耗 ${totalCreditCost} 积分` : aspectRatio}
+                    生成{count > 1 ? ` ${count} 张` : ""} ·{" "}
+                    {selectedModel ? `${totalCreditCost} 积分` : aspectRatio}
                   </span>
                 </>
               )}
@@ -1140,7 +1134,7 @@ export function ImageStudio() {
                 }`}
               >
                 <ImageIcon className="h-3.5 w-3.5 text-teal-500" />
-                作品画廊 ({categoryRecords.length})
+                作品 ({categoryRecords.length})
               </button>
               <button
                 type="button"
@@ -1152,7 +1146,7 @@ export function ImageStudio() {
                 }`}
               >
                 <ListChecks className="h-3.5 w-3.5 text-sky-500" />
-                任务列表 ({categoryTasks.length})
+                任务 ({categoryTasks.length})
                 {categoryRunningTasksCount > 0 && (
                   <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-teal-500 px-2 py-0.5 text-[10px] font-bold text-white">
                     <Loader2 className="h-2.5 w-2.5 animate-spin" />
@@ -1169,7 +1163,7 @@ export function ImageStudio() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-medium text-teal-700 transition hover:bg-teal-100"
               >
                 <Loader2 className="h-3 w-3 animate-spin text-teal-600" />
-                当前类目有 {categoryRunningTasksCount} 个任务正在绘制，点击查看 →
+                {categoryRunningTasksCount} 个生成中 →
               </button>
             )}
           </div>

@@ -100,11 +100,11 @@ interface UserRow {
 const TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
   overview: {
     title: "运营数据概览",
-    subtitle: "实时掌握平台用户增长、积分流转、生图消耗与上游渠道健康度",
+    subtitle: "用户、积分、消耗与渠道概况",
   },
   tasks: {
     title: "生图任务管理",
-    subtitle: "查看全部用户的生图任务、失败原因、扣费与退款明细，用于排查问题和对账",
+    subtitle: "全部任务、失败原因与扣退款明细",
   },
   styles: {
     title: "视觉风格库",
@@ -116,23 +116,23 @@ const TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
   },
   models: {
     title: "生图模型与积分定价",
-    subtitle: "为每个生图模型绑定上游渠道，精细配置标准 / 高清 HD / 超清三档单张扣费积分",
+    subtitle: "绑定渠道，设置各档单价",
   },
   materials: {
     title: "行业类目与场景库管理",
-    subtitle: "动态管理一级行业类目、二级细分场景及参考样图库，启停与提炼全部实时驱动前台",
+    subtitle: "类目、场景与参考样图",
   },
   layouts: {
     title: "构图预设模板管理",
-    subtitle: "可视化拖拽编辑专业模式的构图画板预设模板，支持新增、修改、启停与删除",
+    subtitle: "专业模式的构图预设",
   },
   users: {
     title: "用户与余额管理",
-    subtitle: "管理平台全部注册账号，支持人工加款扣款、账单留痕与账号启停风控",
+    subtitle: "账号管理与积分调整",
   },
   settings: {
     title: "系统与注册设置",
-    subtitle: "控制全局注册开关、充值积分兑换比例、注册赠礼与前台公告说明",
+    subtitle: "注册、兑换比例、赠送与公告",
   },
 };
 
@@ -301,7 +301,7 @@ export default function AdminDashboardPage() {
       setChannelAllModels(allList);
       setShowAllFetchedModels(imgList.length === 0);
     } catch {
-      setFetchModelsError("拉取上游模型失败，请检查网络或渠道地址");
+      setFetchModelsError("拉取失败，请检查渠道地址");
     } finally {
       setFetchingChannelModels(false);
     }
@@ -478,7 +478,7 @@ export default function AdminDashboardPage() {
       }));
 
     if (validItems.length === 0) {
-      setErrorMsg("请先点击上方拉取到的模型，或手动添加至少一条模型记录");
+      setErrorMsg("请至少添加一个模型");
       return;
     }
 
@@ -962,7 +962,7 @@ export default function AdminDashboardPage() {
                         >
                           用户与余额管理
                         </button>{" "}
-                        审核用户或人工加款，一切实时入账可追溯。
+                        中加款。
                       </div>
                     </div>
                   </div>
@@ -1061,7 +1061,7 @@ export default function AdminDashboardPage() {
                   <Cpu className="h-12 w-12 text-sky-300" />
                   <h3 className="mt-4 text-base font-semibold text-slate-800">暂无已上架模型</h3>
                   <p className="mt-1 text-sm text-slate-500">
-                    点击右上角「上架生图模型」绑定上游渠道并设置每张图的积分售价
+                    点击右上角「上架生图模型」添加
                   </p>
                 </div>
               ) : (
@@ -1289,7 +1289,7 @@ export default function AdminDashboardPage() {
                 <div>
                   <div className="text-base font-bold text-slate-900">开放新用户自主注册</div>
                   <div className="mt-1 text-sm text-slate-500">
-                    关闭后首页与登录页隐藏注册入口，注册接口自动拦截，仅支持管理员后台手动开户
+                    关闭后仅管理员可开户
                   </div>
                 </div>
                 <button
@@ -1360,7 +1360,7 @@ export default function AdminDashboardPage() {
                     }
                     className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-4 py-3 font-mono text-base outline-none focus:border-teal-400 focus:bg-white"
                   />
-                  <p className="mt-1 text-xs text-slate-500">用户上传商品/人物主体图生成时，每张在模型单价基础上额外加收。</p>
+                  <p className="mt-1 text-xs text-slate-500">使用主体图时每张额外加收</p>
                 </div>
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-slate-700">
@@ -1376,7 +1376,7 @@ export default function AdminDashboardPage() {
                     }
                     className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-4 py-3 font-mono text-base outline-none focus:border-teal-400 focus:bg-white"
                   />
-                  <p className="mt-1 text-xs text-slate-500">上游超过这个时间没返回，任务判为失败并自动全额退款。</p>
+                  <p className="mt-1 text-xs text-slate-500">超时判为失败并全额退款</p>
                 </div>
               </div>
 
@@ -1392,7 +1392,7 @@ export default function AdminDashboardPage() {
 
               <div>
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
-                  前台充值公告说明（人工加款联系方式等）
+                  充值公告
                 </label>
                 <textarea
                   rows={4}
@@ -1410,7 +1410,7 @@ export default function AdminDashboardPage() {
                       后台 AI 提炼 / 联网检索专用模型
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500">
-                      指定「样图提炼」和「AI 检索生成细分场景规范」时使用的渠道与单模型（例如当前用 gpt-6.2-astra，后续可随时换成更高级搜索模型）
+                      用于样图提炼和场景规范生成
                     </div>
                   </div>
                   <button
@@ -1451,7 +1451,7 @@ export default function AdminDashboardPage() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-                      指定提炼渠道（留空则自动用默认主渠道）
+                      渠道（留空用默认）
                     </label>
                     <select
                       value={settings.researchChannelId}
@@ -1460,7 +1460,7 @@ export default function AdminDashboardPage() {
                       }
                       className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-teal-400"
                     >
-                      <option value="">自动使用最高优先级已启用渠道</option>
+                      <option value="">默认渠道</option>
                       {channels.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name} ({c.baseUrl})
@@ -1709,7 +1709,7 @@ export default function AdminDashboardPage() {
               <div className="rounded-2xl border border-teal-100 bg-[#f6fbfa] p-4">
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-slate-700">
-                    2. 点击勾选要添加的模型（可多选，逐条加入下方待保存列表）
+                    2. 选择模型（可多选）
                   </span>
                   {channelAllModels.length > 0 && (
                     <div className="flex items-center gap-1.5 text-[11px]">
@@ -1751,7 +1751,7 @@ export default function AdminDashboardPage() {
                 {fetchingChannelModels ? (
                   <div className="flex items-center justify-center gap-2 py-4 text-xs text-teal-700">
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    正在从上游渠道拉取可用模型列表...
+                    拉取中...
                   </div>
                 ) : fetchModelsError ? (
                   <div className="text-xs text-rose-600">{fetchModelsError}</div>
@@ -1805,7 +1805,7 @@ export default function AdminDashboardPage() {
               <div>
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-xs font-semibold text-slate-700">
-                    3. 待保存模型记录列表（已添加 {stagedModels.length} 条，可逐条修改名称与积分定价）
+                    3. 待保存（{stagedModels.length} 条）
                   </span>
                   <button
                     type="button"
@@ -1819,7 +1819,7 @@ export default function AdminDashboardPage() {
 
                 {stagedModels.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-teal-200 bg-[#f8fcfb] py-8 text-center text-xs text-slate-400">
-                    请点击上方拉取到的模型标签，或点击「手动添加一行」逐条配置价格后再统一保存
+                    从上方选择模型，或手动添加一行
                   </div>
                 ) : (
                   <div className="overflow-x-auto rounded-2xl border border-slate-200">
@@ -2080,7 +2080,7 @@ export default function AdminDashboardPage() {
               <span className="font-mono font-bold text-teal-600">
                 {creditModalUser.credits}
               </span>{" "}
-              积分（正数为加款，负数为扣减）
+              积分（负数为扣减）
             </p>
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-600">

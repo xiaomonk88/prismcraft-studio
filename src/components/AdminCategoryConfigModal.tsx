@@ -159,7 +159,7 @@ export function AdminCategoryConfigModal({ category, onClose, onSaved }: Props) 
           <div>
             <h3 className="text-base font-bold text-slate-900">类目参数配置：{category.name}</h3>
             <p className="mt-1 text-xs text-slate-500">
-              控制用户在该类目下能选哪些风格、画幅和模型，以及默认选中项。点击标签可取消/恢复。
+              点击标签启用 / 停用
             </p>
           </div>
           <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100">
@@ -195,7 +195,7 @@ export function AdminCategoryConfigModal({ category, onClose, onSaved }: Props) 
             <div className="rounded-2xl border border-slate-100 bg-[#f8fcfb] p-4">
               <div className="mb-3 text-xs font-semibold text-slate-700">默认选中项</div>
               <p className="mb-3 text-[11px] text-slate-500">
-                切换到该类目时自动选中。场景自身设置的默认画幅/风格优先，场景未设置或不在可用范围内时才使用这里的默认值。
+                场景自带默认值优先
               </p>
               <div className="grid grid-cols-2 gap-3">
                 <label className="text-[11px] text-slate-600">

@@ -121,7 +121,7 @@ export function ImageLightbox({
             {/* Human readable summary (always visible) */}
             {record.rawPrompt && (
               <div>
-                <div className="mb-1.5 font-semibold text-slate-700">生成内容摘要</div>
+                <div className="mb-1.5 font-semibold text-slate-700">内容摘要</div>
                 <div className="rounded-xl border border-slate-200/80 bg-[#f6fbfa] p-3 leading-relaxed text-slate-600">
                   {record.rawPrompt}
                 </div>
@@ -132,7 +132,7 @@ export function ImageLightbox({
             {record.compiledPrompt && (
             <div>
               <div className="mb-1.5 flex items-center justify-between">
-                <span className="font-semibold text-slate-700">最终生图 Prompt（仅管理员可见）</span>
+                <span className="font-semibold text-slate-700">英文 Prompt（管理员）</span>
                 <button
                   onClick={() => handleCopy(record.compiledPrompt || "", "compiled")}
                   className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-teal-600"

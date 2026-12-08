@@ -110,7 +110,7 @@ export function AdminStyles({ onNotify }: { onNotify: (msg: string) => void }) {
     <div className="rounded-3xl border border-teal-100 bg-white shadow-xs">
       <div className="flex items-center justify-between border-b border-teal-50 px-6 py-4">
         <p className="text-xs text-slate-500">
-          用户在工作台「视觉风格」里看到的选项。英文提示词只在服务器上使用，前台不可见。各类目可在「行业与场景库 → 参数配置」中限定可用风格。
+          英文提示词仅服务器使用，前台不可见
         </p>
         <button
           onClick={() => openEdit("new")}
@@ -210,7 +210,7 @@ export function AdminStyles({ onNotify }: { onNotify: (msg: string) => void }) {
             </label>
             {!(editing !== "new" && editing.id === "none") && (
               <label className="block text-xs font-semibold text-slate-600">
-                英文提示词（追加在生图提示词末尾）
+                英文提示词
                 <textarea
                   required
                   rows={4}

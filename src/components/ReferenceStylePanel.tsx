@@ -72,7 +72,7 @@ export function ReferenceStylePanel({
       const compressed = await Promise.all(selected.map((f) => compressImageToDataUrl(f)));
       setSamples((prev) => [...prev, ...compressed].slice(0, 3));
     } catch {
-      setError("读取样图失败，请换一张图片重试");
+      setError("读取失败，请换一张");
     }
   };
 
@@ -80,11 +80,11 @@ export function ReferenceStylePanel({
     setError(null);
     if (!isLoggedIn) {
       onRequireLogin();
-      setError("请先登录账号后再使用样图风格分析");
+      setError("请先登录");
       return;
     }
     if (samples.length === 0) {
-      setError("请先上传 1~3 张你喜欢的参考样图");
+      setError("请先上传参考图");
       return;
     }
 
@@ -100,11 +100,11 @@ export function ReferenceStylePanel({
       });
       const data = await res.json();
       if (!res.ok || !data.stylePrompt) {
-        throw new Error(data.error || "样图风格提取失败");
+        throw new Error(data.error || "提取失败");
       }
-      onChangeLearnedStyle(data.stylePrompt, data.summaryZh || "已提取样图风格特征");
+      onChangeLearnedStyle(data.stylePrompt, data.summaryZh || "已提取风格");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "样图分析失败");
+      setError(err instanceof Error ? err.message : "提取失败");
     } finally {
       setAnalyzing(false);
     }
@@ -112,11 +112,12 @@ export function ReferenceStylePanel({
 
   return (
     <div className="rounded-2xl border border-teal-100/90 bg-white p-4 shadow-xs">
-      <div className="mb-2 flex items-center justify-between">
+      <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-1.5">
           <Sparkles className="h-3.5 w-3.5 text-teal-500" />
           <span className="text-xs font-semibold text-slate-700">
-            风格参考图（只学风格，不保留图中内容）
+            风格参考图
+            <span className="ml-1.5 text-[10px] font-normal text-slate-400">只学风格</span>
           </span>
         </div>
         {learnedStylePrompt && (
@@ -126,14 +127,10 @@ export function ReferenceStylePanel({
             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-rose-50 hover:text-rose-500"
           >
             <Trash2 className="h-3 w-3" />
-            清除风格
+            清除
           </button>
         )}
       </div>
-
-      <p className="mb-3 text-[11px] leading-relaxed text-slate-500">
-        上传 1~3 张喜欢的标杆样图，AI 自动提取色调、光影、构图与质感基因，并自动融合到后续生图中（可连同模板一起保存）。
-      </p>
 
       {/* Upload & Thumbnails Row */}
       <div className="flex items-center gap-2">
@@ -148,7 +145,7 @@ export function ReferenceStylePanel({
               type="button"
               onClick={() => setSamples((prev) => prev.filter((_, i) => i !== idx))}
               className="absolute top-1 right-1 rounded-full bg-slate-900/65 p-0.5 text-white opacity-0 transition group-hover:opacity-100"
-              title="移除样图"
+              title="移除"
             >
               <X className="h-3 w-3" />
             </button>
@@ -162,7 +159,7 @@ export function ReferenceStylePanel({
             className="flex h-16 flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed border-teal-300 bg-[#f6fbfa] px-3 text-xs font-medium text-teal-700 transition hover:border-teal-400 hover:bg-teal-50/70"
           >
             <ImagePlus className="h-4 w-4 text-teal-500" />
-            <span>{samples.length === 0 ? "上传样图 (最多3张)" : "继续添加"}</span>
+            <span>{samples.length === 0 ? "上传（最多 3 张）" : "添加"}</span>
           </button>
         )}
 
@@ -190,12 +187,12 @@ export function ReferenceStylePanel({
           {analyzing ? (
             <>
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>AI 正在分析样图色调、光影与构图...</span>
+              <span>分析中...</span>
             </>
           ) : (
             <>
               <Sparkles className="h-3.5 w-3.5 text-sky-500" />
-              <span>AI 提取样图视觉风格（Style DNA）</span>
+              <span>提取风格</span>
             </>
           )}
         </button>
@@ -213,7 +210,7 @@ export function ReferenceStylePanel({
         <div className="mt-3 space-y-2 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3">
           {learnedSummaryZh && (
             <div className="text-[11px] leading-relaxed text-emerald-800">
-              <span className="font-semibold text-emerald-700">已学到的风格：</span>
+              <span className="font-semibold text-emerald-700">风格：</span>
               {learnedSummaryZh}
             </div>
           )}
@@ -223,9 +220,6 @@ export function ReferenceStylePanel({
             onChange={(e) => onChangeLearnedStyle(e.target.value, learnedSummaryZh)}
             className="w-full resize-none rounded-lg border border-emerald-200 bg-white p-2 font-mono text-[10px] leading-relaxed text-slate-600 outline-none focus:border-teal-400"
           />
-          <p className="text-[10px] text-emerald-700/80">
-            生图时将自动注入以上视觉基因，点击上方「存为我的模板」可永久复用这套样图风格。
-          </p>
         </div>
       )}
     </div>

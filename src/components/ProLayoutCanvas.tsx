@@ -159,7 +159,7 @@ export function ProLayoutCanvas({
           <div className="mb-2 flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
               <Grid3X3 className="h-3.5 w-3.5 text-teal-500" />
-              一键套用专业构图（可拖拽微调）
+              构图模板
             </span>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -178,13 +178,13 @@ export function ProLayoutCanvas({
           {/* Global Scene Summary */}
           <div className="mt-3">
             <label className="mb-1 block text-[11px] font-medium text-slate-600">
-              整体画面基调 / 场景总述
+              整体描述
             </label>
             <input
               type="text"
               value={sceneSummary}
               onChange={(e) => onChangeSceneSummary(e.target.value)}
-              placeholder="例：高质感川西旅游风光摄影，清新通透电影级调色"
+              placeholder="例：川西风光摄影，通透电影调色"
               className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-3 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-teal-400 focus:bg-white"
             />
           </div>
@@ -198,7 +198,7 @@ export function ProLayoutCanvas({
             <Move className="h-3.5 w-3.5 text-sky-500" />
             构图画板（{aspectRatio}）
           </span>
-          <span className="text-[10px] text-slate-400">拖动框体定位 · 右下角缩放</span>
+          <span className="text-[10px] text-slate-400">拖动移动 · 右下角缩放</span>
         </div>
 
         {/* Inline Aspect Ratio Selector directly above canvas */}
@@ -246,7 +246,7 @@ export function ProLayoutCanvas({
           {regions.length === 0 && (
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-4 text-center text-xs text-slate-400">
               <Layers className="mb-1.5 h-6 w-6 text-teal-300" />
-              点击下方按钮添加「前景 / 中景 / 远景 / 留白区」框体
+              点击下方添加区域
             </div>
           )}
 
@@ -297,7 +297,7 @@ export function ProLayoutCanvas({
                 <p
                   className={`mt-1 line-clamp-2 text-[10px] font-medium leading-tight ${meta.textColor}`}
                 >
-                  {reg.content || "点击下方填写此区域画面内容"}
+                  {reg.content || "待填写"}
                 </p>
 
                 {/* Bottom-Right Resize Handle */}
@@ -316,7 +316,7 @@ export function ProLayoutCanvas({
                       origH: reg.h,
                     });
                   }}
-                  title="拖拽缩放框体大小"
+                  title="缩放"
                   className="absolute right-0.5 bottom-0.5 h-3.5 w-3.5 cursor-nwse-resize rounded-sm border-r-2 border-b-2 border-teal-700/70 bg-white/70"
                 />
               </div>
@@ -348,7 +348,7 @@ export function ProLayoutCanvas({
           <div className="mb-2.5 flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
               <Sparkles className="h-3.5 w-3.5 text-sky-500" />
-              当前选中区域设置
+              选中区域
             </span>
             <button
               type="button"
@@ -356,7 +356,7 @@ export function ProLayoutCanvas({
               className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-rose-500 transition hover:bg-rose-50"
             >
               <Trash2 className="h-3 w-3" />
-              删除此框
+              删除
             </button>
           </div>
 
@@ -386,17 +386,16 @@ export function ProLayoutCanvas({
           {/* Region Content Input */}
           <div>
             <label className="mb-1 flex items-center justify-between text-[11px] font-medium text-slate-600">
-              <span>该区域要生成什么画面？</span>
+              <span>区域内容</span>
               <span className="font-mono text-[10px] text-slate-400">
-                位置 X:{selectedRegion.x}% Y:{selectedRegion.y}% · 尺寸 {selectedRegion.w}%×
-                {selectedRegion.h}%
+                {selectedRegion.x},{selectedRegion.y} · {selectedRegion.w}×{selectedRegion.h}%
               </span>
             </label>
             <textarea
               rows={2}
               value={selectedRegion.content}
               onChange={(e) => handleUpdateSelected({ content: e.target.value })}
-              placeholder="描述这个框里具体出现的元素、光影或留白要求..."
+              placeholder="这个区域要出现什么"
               className="w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800 placeholder-slate-400 outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-500/15"
             />
           </div>

@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
 
     if (!pricing || pricing.m_enabled !== 1 || pricing.c_enabled !== 1) {
       return NextResponse.json(
-        { error: "所选模型当前不可用或已被管理员下架，请切换其他模型" },
+        { error: "模型不可用，请换一个" },
         { status: 400 }
       );
     }
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
     const tier = paramConfig.tiers[quality];
     if (!tier.enabled) {
       return NextResponse.json(
-        { error: "该模型不支持所选清晰度档位，请切换其他档位" },
+        { error: "该模型不支持此清晰度" },
         { status: 400 }
       );
     }
@@ -80,14 +80,14 @@ export async function POST(request: NextRequest) {
     const c = compiled.data;
     if (!isAllowed(c.categoryConfig.allowedModelIds, pricing.id)) {
       return NextResponse.json(
-        { error: "当前类目不支持所选模型，请切换其他模型" },
+        { error: "该类目不支持此模型" },
         { status: 400 }
       );
     }
 
     if (c.subject && !paramConfig.supportsEdit) {
       return NextResponse.json(
-        { error: "所选模型不支持主体图（参考图编辑），请切换到支持的模型" },
+        { error: "该模型不支持主体图" },
         { status: 400 }
       );
     }
@@ -121,7 +121,7 @@ export async function POST(request: NextRequest) {
         db.exec("ROLLBACK");
         return NextResponse.json(
           {
-            error: `当前已有 ${runningRow.cnt} 个任务正在生成中（单用户最多同时并行 ${MAX_CONCURRENT_TASKS_PER_USER} 个任务），请稍等任意任务完成后再提交`,
+            error: `最多同时 ${MAX_CONCURRENT_TASKS_PER_USER} 个任务，请稍后再提交`,
           },
           { status: 429 }
         );

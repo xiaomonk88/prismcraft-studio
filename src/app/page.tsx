@@ -97,17 +97,17 @@ export default async function HomePage() {
     {
       icon: LayoutTemplate,
       title: "选行业和场景",
-      desc: "电商主图、种草封面、旅游海报……每个场景都配好了专业的构图、光影和留白规范。",
+      desc: "电商主图、种草封面、旅游海报，构图光影已预设。",
     },
     {
       icon: ImagePlus,
-      title: "填几项参数，或上传商品图",
-      desc: "下拉选择摆放场景、打光和视角，不用写提示词；上传商品照片，外观原样保留。",
+      title: "填参数或传商品图",
+      desc: "下拉选择即可，不用写提示词；商品外观原样保留。",
     },
     {
       icon: Wand2,
-      title: "一键出图，失败自动退款",
-      desc: "后台排队生成，可以连续提交多个任务；生成失败的张数，积分自动退回。",
+      title: "一键出图",
+      desc: "可连续提交多个任务，失败的张数自动退积分。",
     },
   ];
 
@@ -124,11 +124,11 @@ export default async function HomePage() {
           </Link>
 
           <nav className="hidden items-center gap-9 text-sm text-slate-600 md:flex">
-            <a href="#gallery" className="transition hover:text-slate-900">作品案例</a>
-            <a href="#product-photo" className="transition hover:text-slate-900">商品图生成</a>
-            <a href="#how" className="transition hover:text-slate-900">使用流程</a>
-            <a href="#industries" className="transition hover:text-slate-900">行业场景</a>
-            <a href="#pricing" className="transition hover:text-slate-900">计费说明</a>
+            <a href="#gallery" className="transition hover:text-slate-900">案例</a>
+            <a href="#product-photo" className="transition hover:text-slate-900">商品图</a>
+            <a href="#how" className="transition hover:text-slate-900">流程</a>
+            <a href="#industries" className="transition hover:text-slate-900">场景</a>
+            <a href="#pricing" className="transition hover:text-slate-900">价格</a>
           </nav>
 
           <div className="flex shrink-0 items-center gap-1 whitespace-nowrap sm:gap-2">
@@ -176,7 +176,7 @@ export default async function HomePage() {
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-teal-200/80 bg-white/80 px-3.5 py-1.5 text-xs font-medium text-teal-700 shadow-sm">
               <Sparkles className="h-3.5 w-3.5" />
-              面向电商、自媒体与品牌团队的 AI 商业图工作台
+              AI 商业图工作台
             </div>
             <h1 className="mt-7 text-[42px] leading-[1.15] font-extrabold tracking-tight text-slate-900 sm:text-[56px]">
               一句描述，
@@ -184,7 +184,7 @@ export default async function HomePage() {
               生成<span className="bg-gradient-to-r from-teal-500 to-sky-500 bg-clip-text text-transparent">商业级大片</span>
             </h1>
             <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-slate-600">
-              选好行业场景，填几项参数，或者直接上传商品照片。布景、打光、构图交给 AI，几分钟拿到可以直接上架、投放的高清图。
+              选场景、填参数，或直接上传商品照片，几分钟拿到可上架的高清图。
             </p>
 
             <div className="mt-9 flex flex-wrap items-center gap-3">
@@ -204,7 +204,7 @@ export default async function HomePage() {
             </div>
 
             <ul className="mt-10 flex flex-wrap gap-x-7 gap-y-2.5 text-sm text-slate-500">
-              {["无需会写提示词", "商品外观原样保留", "按张计费，失败自动退款"].map((t) => (
+              {["不用写提示词", "商品外观不变", "失败自动退款"].map((t) => (
                 <li key={t} className="inline-flex items-center gap-1.5">
                   <Check className="h-4 w-4 text-teal-500" />
                   {t}
@@ -251,7 +251,7 @@ export default async function HomePage() {
           <div className="mx-auto max-w-2xl text-center">
             <p className="text-sm font-semibold tracking-wide text-teal-600">作品案例</p>
             <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">每一张，都由 {siteName} 生成</h2>
-            <p className="mt-4 text-base text-slate-500">未经后期修图。从商品主图到旅游海报，同一个工作台完成。</p>
+            <p className="mt-4 text-base text-slate-500">均未经后期修图</p>
           </div>
 
           <div className="mt-14 columns-2 gap-3 sm:gap-5 lg:columns-3 xl:columns-4 [&>*]:mb-3 sm:[&>*]:mb-5">
@@ -271,7 +271,7 @@ export default async function HomePage() {
             <div className="grid grid-cols-2 items-center gap-4">
               <div>
                 <Shot img={SHOWCASE.mugPackshot} sizes="(max-width: 1024px) 50vw, 300px" showLabel={false} className="aspect-square border border-slate-200" />
-                <p className="mt-3 text-center text-sm text-slate-500">上传：普通白底商品图</p>
+                <p className="mt-3 text-center text-sm text-slate-500">上传：白底商品图</p>
               </div>
               <div className="relative">
                 <div className="absolute top-1/2 -left-6 z-10 hidden -translate-y-1/2 rounded-full bg-white p-2 shadow-lg sm:block">
@@ -291,13 +291,13 @@ export default async function HomePage() {
               场景随你换
             </h2>
             <p className="mt-5 text-base leading-relaxed text-slate-600">
-              上传一张商品照片，选择想要的场景和光线。商品的形状、颜色、材质保持原样，AI 只负责重新布景、打光和构图，省掉一次棚拍。
+              形状、颜色、材质保持原样，只换布景和光线，省掉一次棚拍。
             </p>
             <ul className="mt-7 space-y-4">
               {[
-                { icon: ImagePlus, t: "上传一次，反复使用", d: "图片存进「我的素材」，换场景、换比例随时再生成。" },
-                { icon: Type, t: "品牌文字直接印上去", d: "填写画面文字，可以印在包装上，也可以作为海报标题。" },
-                { icon: RotateCcw, t: "一键复用参数", d: "满意的作品点「复用」，参数和商品图全部回填。" },
+                { icon: ImagePlus, t: "上传一次，反复使用", d: "存入「我的素材」，随时换场景再生成。" },
+                { icon: Type, t: "品牌文字直接印上去", d: "印在包装上，或作为海报标题。" },
+                { icon: RotateCcw, t: "一键复用参数", d: "参数和商品图一键回填。" },
               ].map(({ icon: Icon, t, d }) => (
                 <li key={t} className="flex gap-3.5">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-600">
@@ -318,7 +318,7 @@ export default async function HomePage() {
       <section id="how" className="scroll-mt-16 bg-slate-950 py-24 text-white">
         <div className="mx-auto max-w-7xl px-6">
           <div className="mx-auto max-w-2xl text-center">
-            <p className="text-sm font-semibold tracking-wide text-teal-300">使用流程</p>
+            <p className="text-sm font-semibold tracking-wide text-teal-300">流程</p>
             <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">三步，拿到一张能用的图</h2>
           </div>
           <div className="mt-14 grid grid-cols-1 gap-5 md:grid-cols-3">
@@ -343,7 +343,7 @@ export default async function HomePage() {
                 <span className="text-sm font-semibold">普通模式</span>
               </div>
               <p className="mt-3 text-sm leading-relaxed text-slate-400">
-                按行业场景的表单填写，系统自动组织成专业提示词，并套用该场景的风格规范。适合日常批量出图。
+                按场景表单填写，自动套用风格规范，适合日常批量出图。
               </p>
             </div>
             <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-8">
@@ -352,7 +352,7 @@ export default async function HomePage() {
                 <span className="text-sm font-semibold">专业模式</span>
               </div>
               <p className="mt-3 text-sm leading-relaxed text-slate-400">
-                在画板上拖拽前景、主体、背景和文案留白区，先定好版式再出图。适合海报、封面这类讲究构图的画面。
+                在画板上拖拽布局，先定版式再出图，适合海报、封面。
               </p>
             </div>
           </div>
@@ -365,12 +365,9 @@ export default async function HomePage() {
           <div className="mx-auto max-w-7xl px-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <p className="text-sm font-semibold tracking-wide text-teal-600">行业场景</p>
+                <p className="text-sm font-semibold tracking-wide text-teal-600">场景</p>
                 <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">按行业准备好的场景模板</h2>
               </div>
-              <p className="max-w-md text-sm text-slate-500">
-                每个场景都有固定的表单、光影与构图规范，新人也能稳定出图。
-              </p>
             </div>
 
             <div
@@ -420,7 +417,7 @@ export default async function HomePage() {
       <section id="pricing" className="scroll-mt-16 bg-slate-50/70 py-24">
         <div className="mx-auto max-w-7xl px-6">
           <div className="mx-auto max-w-2xl text-center">
-            <p className="text-sm font-semibold tracking-wide text-teal-600">计费说明</p>
+            <p className="text-sm font-semibold tracking-wide text-teal-600">价格</p>
             <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">用多少，付多少</h2>
           </div>
           <div className="mt-14 grid grid-cols-1 gap-5 md:grid-cols-3">
@@ -428,17 +425,17 @@ export default async function HomePage() {
               {
                 icon: Coins,
                 title: `¥1 = ${creditsPerYuan} 积分`,
-                desc: "按张计费，不同模型和清晰度价格不同，生成前就能看到本次要扣多少积分。",
+                desc: "按张计费，生成前显示所需积分。",
               },
               {
                 icon: ShieldCheck,
                 title: "失败自动退款",
-                desc: "生成失败或超时的张数，积分自动全额退回，每一笔收支都能在账单里查到。",
+                desc: "失败或超时的张数全额退回，账单可查。",
               },
               {
                 icon: Sparkles,
                 title: bonusCredits > 0 ? `注册即送 ${bonusCredits} 积分` : "注册即可体验",
-                desc: "不需要绑卡，注册后直接在工作台试用，满意再充值。",
+                desc: "无需绑卡，满意再充值。",
               },
             ].map(({ icon: Icon, title, desc }) => (
               <div key={title} className="rounded-3xl border border-slate-200/80 bg-white p-8">
@@ -471,7 +468,7 @@ export default async function HomePage() {
               几分钟后就能用上
             </h2>
             <p className="mt-4 max-w-md text-base text-slate-300">
-              {bonusCredits > 0 ? `现在注册送 ${bonusCredits} 积分，先免费试几张。` : "注册后即可在工作台开始创作。"}
+              {bonusCredits > 0 ? `注册送 ${bonusCredits} 积分，先免费试试。` : "注册即可开始。"}
             </p>
             <Link
               href={primaryHref}

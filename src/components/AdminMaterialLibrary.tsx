@@ -300,7 +300,7 @@ export function AdminMaterialLibrary({
       description: "",
       promptHint: "",
     }));
-    onNotify("已新增细分场景，现在可以上传参考样图并提炼风格");
+    onNotify("已新增场景");
     await loadData();
     if (data.id) setSelectedId(data.id);
   };
@@ -414,7 +414,7 @@ export function AdminMaterialLibrary({
         }),
       });
       if (!res.ok) throw new Error("保存失败");
-      onNotify("已保存该细分场景配置与风格规范");
+      onNotify("已保存");
       await loadData();
     } catch {
       setErrorMsg("保存失败");
@@ -450,10 +450,10 @@ export function AdminMaterialLibrary({
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              一级行业类目（动态控制前台显示与启停）
+              行业类目
             </h2>
             <p className="text-xs text-slate-500">
-              点击类目可筛选下方细分场景；停用后的类目会自动从官网首页与工作台顶部隐藏
+              点击筛选场景；停用后前台隐藏
             </p>
           </div>
           <div className="flex items-center gap-2.5">
@@ -606,7 +606,7 @@ export function AdminMaterialLibrary({
           <FolderOpen className="h-12 w-12 text-teal-300" />
           <h3 className="mt-3 text-base font-bold text-slate-800">该类目下暂无细分场景</h3>
           <p className="mt-1 text-xs text-slate-500">
-            点击上方「新建细分场景」添加一个场景并上传样图即可驱动前台出图
+            点击「新建细分场景」添加
           </p>
         </div>
       ) : (
@@ -803,7 +803,7 @@ export function AdminMaterialLibrary({
                   >
                     <ImagePlus className="h-7 w-7 text-teal-400" />
                     <span className="mt-2 text-xs font-medium text-teal-700">
-                      点击上传该细分场景的参考样图（不上传也可正常按默认提示词出图）
+                      上传参考样图（可选）
                     </span>
                   </div>
                 ) : (
@@ -860,7 +860,7 @@ export function AdminMaterialLibrary({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-sm font-bold text-slate-800">
-                        AI 预提炼风格规范（存入数据库，前台零额外 Token 复用）
+                        风格规范
                       </h3>
                       {configuredResearchModel && (
                         <span className="rounded-md bg-sky-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-sky-700">
@@ -881,7 +881,7 @@ export function AdminMaterialLibrary({
                       disabled={researching || distilling}
                       onClick={handleAiResearch}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-4 py-2.5 text-xs font-semibold text-sky-800 transition hover:bg-sky-100 disabled:opacity-50"
-                      title="无需上传样图，AI 自动联网/按行业知识生成该细分场景的商业视觉规范"
+                      title="无需样图，AI 按行业知识生成规范"
                     >
                       {researching ? (
                         <>
@@ -901,7 +901,7 @@ export function AdminMaterialLibrary({
                       disabled={distilling || researching || activeScene.items.length === 0}
                       onClick={handleDistill}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 px-4 py-2.5 text-xs font-semibold text-white shadow-md shadow-teal-500/20 hover:from-teal-600 hover:to-sky-600 disabled:opacity-50"
-                      title="基于上方已上传的参考样图提取视觉基因"
+                      title="从参考样图提取风格"
                     >
                       {distilling ? (
                         <>
@@ -941,7 +941,7 @@ export function AdminMaterialLibrary({
                       rows={2}
                       value={editSummaryZh}
                       onChange={(e) => setEditSummaryZh(e.target.value)}
-                      placeholder="提炼后自动生成，也可手动微调..."
+                      placeholder="提炼后生成，可手动修改"
                       className="w-full resize-none rounded-xl border border-slate-200 bg-[#f8fcfb] p-3 text-xs leading-relaxed outline-none focus:border-teal-400 focus:bg-white"
                     />
                   </div>
@@ -954,7 +954,7 @@ export function AdminMaterialLibrary({
                       rows={4}
                       value={editDnaEn}
                       onChange={(e) => setEditDnaEn(e.target.value)}
-                      placeholder="提炼后自动生成精准英文视觉与版式规范..."
+                      placeholder="提炼后生成英文规范"
                       className="w-full resize-none rounded-xl border border-slate-200 bg-[#f8fcfb] p-3 font-mono text-xs leading-relaxed outline-none focus:border-teal-400 focus:bg-white"
                     />
                   </div>
@@ -1151,7 +1151,7 @@ export function AdminMaterialLibrary({
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-600">
-                细分场景名称（前台下拉框直接展示）
+                场景名称
               </label>
               <input
                 type="text"

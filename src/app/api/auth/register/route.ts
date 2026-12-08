@@ -8,7 +8,7 @@ export async function POST(request: NextRequest) {
     const settings = getSystemSettings();
     if (settings.allow_register !== "true") {
       return NextResponse.json(
-        { error: "管理员当前已关闭新用户注册，请联系管理员开通账号" },
+        { error: "暂未开放注册，请联系管理员" },
         { status: 403 }
       );
     }

@@ -57,7 +57,7 @@ export function AdminModelEditModal({ model, onClose, onSaved }: Props) {
     for (const q of enabledTiers) {
       const key = config.tiers[q].quality;
       const prev = seen.get(key);
-      if (prev) return `「${TIER_LABEL[prev]}」与「${TIER_LABEL[q]}」发送给上游的参数完全相同，用户付更多积分却得到一样的图片。请修改参数或关闭其中一档。`;
+      if (prev) return `「${TIER_LABEL[prev]}」与「${TIER_LABEL[q]}」参数相同，请修改或关闭一档`;
       seen.set(key, q);
     }
     return null;
@@ -125,9 +125,9 @@ export function AdminModelEditModal({ model, onClose, onSaved }: Props) {
               className="mt-0.5 h-4 w-4 accent-teal-500"
             />
             <span>
-              <span className="font-semibold text-slate-700">支持主体图（参考图编辑，调用 /v1/images/edits）</span>
+              <span className="font-semibold text-slate-700">支持主体图（/v1/images/edits）</span>
               <span className="mt-0.5 block text-[11px] text-slate-500">
-                开启后，用户上传商品/人物主体图时可以选这个模型。请先确认上游渠道真的支持该接口，否则这类任务会失败并自动退款。
+                需上游支持该接口，否则任务会失败退款
               </span>
             </span>
           </label>
@@ -194,7 +194,7 @@ export function AdminModelEditModal({ model, onClose, onSaved }: Props) {
           <div>
             <div className="mb-2 font-semibold text-slate-700">画幅对应的上游尺寸（size）</div>
             <p className="mb-3 text-[11px] leading-relaxed text-slate-500">
-              格式如 <code className="font-mono">1024x1536</code>，留空则不发送 size。实际比例与画幅不一致时，前台会提示用户真实比例。
+              格式如 <code className="font-mono">1024x1536</code>，留空不发送
             </p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
               {RATIO_ORDER.map((r) => {

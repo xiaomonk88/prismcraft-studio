@@ -98,9 +98,6 @@ export function TaskListPanel({
           })}
         </div>
 
-        <span className="text-[11px] text-slate-400">
-          支持多任务并行提交，生成中可继续新建任务
-        </span>
       </div>
 
       {/* Tasks List */}
@@ -110,10 +107,7 @@ export function TaskListPanel({
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-teal-100 bg-white text-teal-400 shadow-xs">
               <ListChecks className="h-7 w-7" />
             </div>
-            <h3 className="mt-4 text-sm font-semibold text-slate-700">暂无任务记录</h3>
-            <p className="mt-1 text-xs text-slate-500">
-              在左侧配置参数点击「立即生成」后，每个任务的状态、参数与积分明细都会实时显示在这里
-            </p>
+            <h3 className="mt-4 text-sm font-semibold text-slate-700">暂无任务</h3>
           </div>
         ) : (
           <div className="space-y-4">
@@ -167,7 +161,7 @@ export function TaskListPanel({
                       <button
                         type="button"
                         onClick={() => handleCopyTaskId(task.id)}
-                        title="点击复制任务 ID"
+                        title="复制 ID"
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 font-mono text-[10px] text-slate-500 transition hover:border-teal-300 hover:text-teal-700"
                       >
                         <span>ID: {task.id}</span>
@@ -262,7 +256,7 @@ export function TaskListPanel({
                         className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-700 transition hover:bg-teal-100"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
-                        复用此任务参数
+                        复用参数
                       </button>
                     )}
                   </div>

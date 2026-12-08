@@ -81,13 +81,10 @@ export default function RegisterPage() {
 
         <div className="relative z-10 max-w-md space-y-5">
           <h1 className="text-4xl font-bold leading-tight">
-            几秒钟开启你的
+            注册即可
             <br />
-            AI 商业设计工作流
+            开始生成
           </h1>
-          <p className="text-sm leading-relaxed text-teal-50/90">
-            无需繁琐的提示词工程，直接选择电商、自媒体、UI 品牌或旅游场景，或打开专业画板自由框选构图，立即生成商业级高清图像。
-          </p>
         </div>
 
         <div className="relative z-10 text-xs text-teal-100/80">
@@ -99,21 +96,18 @@ export default function RegisterPage() {
       <div className="flex flex-1 flex-col items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-md">
           <div className="rounded-3xl border border-teal-100 bg-white p-8 shadow-xl shadow-teal-900/5 sm:p-10">
-            <h2 className="text-2xl font-bold text-slate-900">创建新账号</h2>
-            <p className="mt-1.5 text-sm text-slate-500">
-              注册完成后自动登录并跳转至生图工作台
-            </p>
+            <h2 className="text-2xl font-bold text-slate-900">注册</h2>
 
             {allowRegister === false ? (
               <div className="mt-6 space-y-5">
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-                  管理员当前已关闭新用户自主注册。如需开通账号，请联系站点管理员协助创建。
+                  暂未开放注册，请联系管理员开通。
                 </div>
                 <Link
                   href="/login"
                   className="flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 py-3 text-sm font-semibold text-white"
                 >
-                  前往账号登录
+                  去登录
                 </Link>
               </div>
             ) : (
@@ -122,9 +116,8 @@ export default function RegisterPage() {
                   <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-800">
                     <Gift className="h-4 w-4 shrink-0 text-emerald-600" />
                     <span>
-                      新用户注册即赠送{" "}
-                      <strong className="font-mono text-emerald-700">{bonusCredits} 积分</strong>{" "}
-                      免费体验！
+                      注册送{" "}
+                      <strong className="font-mono text-emerald-700">{bonusCredits} 积分</strong>
                     </span>
                   </div>
                 )}
@@ -132,7 +125,7 @@ export default function RegisterPage() {
                 <form onSubmit={handleSubmit} className="mt-6 space-y-4">
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      用户昵称
+                      昵称
                     </label>
                     <div className="relative">
                       <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -143,7 +136,7 @@ export default function RegisterPage() {
                         maxLength={24}
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
-                        placeholder="请输入昵称"
+                        placeholder="昵称"
                         className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] py-3 pr-4 pl-10 text-sm text-slate-800 outline-none focus:border-teal-400 focus:bg-white focus:ring-2 focus:ring-teal-500/15"
                       />
                     </div>
@@ -151,7 +144,7 @@ export default function RegisterPage() {
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      邮箱地址
+                      邮箱
                     </label>
                     <div className="relative">
                       <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -168,7 +161,7 @@ export default function RegisterPage() {
 
                   <div>
                     <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      设置密码
+                      密码
                     </label>
                     <div className="relative">
                       <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -200,7 +193,7 @@ export default function RegisterPage() {
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
                       <>
-                        <span>注册并进入工作台</span>
+                        <span>注册</span>
                         <ArrowRight className="h-4 w-4" />
                       </>
                     )}

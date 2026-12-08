@@ -21,11 +21,11 @@ export function ChangePasswordModal({ forced = false, onClose, onSuccess }: Chan
     e.preventDefault();
     setError(null);
     if (newPassword.length < 8) {
-      setError("新密码长度不能少于 8 位");
+      setError("密码至少 8 位");
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError("两次输入的新密码不一致");
+      setError("两次密码不一致");
       return;
     }
     setSubmitting(true);
@@ -37,7 +37,7 @@ export function ChangePasswordModal({ forced = false, onClose, onSuccess }: Chan
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "修改密码失败");
+        setError(data.error || "修改失败");
         return;
       }
       onSuccess();
@@ -71,10 +71,10 @@ export function ChangePasswordModal({ forced = false, onClose, onSuccess }: Chan
             <KeyRound className="h-4 w-4" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-slate-800">修改登录密码</h2>
+            <h2 className="text-sm font-semibold text-slate-800">修改密码</h2>
             {forced && (
               <p className="text-xs text-slate-500">
-                你正在使用初始密码或管理员重置的密码，为了账号安全请先设置新密码。
+                首次登录请先设置新密码
               </p>
             )}
           </div>
@@ -101,7 +101,7 @@ export function ChangePasswordModal({ forced = false, onClose, onSuccess }: Chan
         <input
           type="password"
           autoComplete="new-password"
-          placeholder="再次输入新密码"
+          placeholder="确认新密码"
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
           className={inputClass}

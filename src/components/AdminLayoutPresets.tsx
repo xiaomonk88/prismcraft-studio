@@ -121,7 +121,7 @@ export function AdminLayoutPresets({
     });
     const data = await res.json();
     if (res.ok && data.id) {
-      onNotify("已新建构图预设，可在右侧自由拖拽调整框体");
+      onNotify("已新建");
       await loadAll();
       setSelectedId(data.id);
     }
@@ -300,7 +300,7 @@ export function AdminLayoutPresets({
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  关联推荐行业（切换行业时自动优先套用）
+                  关联行业
                 </label>
                 <select
                   value={editIndustry}

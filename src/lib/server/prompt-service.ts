@@ -150,12 +150,12 @@ export function compileGenerationRequest(
     )
     .get(categoryId) as { id: string; config_json: string } | undefined;
   if (!category) {
-    return { ok: false, error: "所选行业类目不存在或已停用，请刷新页面" };
+    return { ok: false, error: "类目已停用，请刷新页面" };
   }
   const categoryConfig = parseCategoryConfig(category.config_json);
 
   if (!isAllowed(categoryConfig.allowedRatios, aspectRatio)) {
-    return { ok: false, error: "当前类目不支持所选画幅，请重新选择" };
+    return { ok: false, error: "该类目不支持此画幅" };
   }
 
   const requestedStyle = String(body.styleId || "none");
@@ -163,10 +163,10 @@ export function compileGenerationRequest(
     .prepare("SELECT id, prompt_suffix FROM style_presets WHERE id = ? AND enabled = 1")
     .get(requestedStyle) as { id: string; prompt_suffix: string } | undefined;
   if (!style) {
-    return { ok: false, error: "所选视觉风格已下架，请刷新页面后重新选择" };
+    return { ok: false, error: "风格已下架，请刷新页面" };
   }
   if (!isAllowed(categoryConfig.allowedStyleIds, style.id)) {
-    return { ok: false, error: "当前类目不支持所选视觉风格，请重新选择" };
+    return { ok: false, error: "该类目不支持此风格" };
   }
 
   const negativePrompt = String(body.negativePrompt || "").trim().slice(0, 300);
@@ -174,12 +174,12 @@ export function compileGenerationRequest(
 
   if (body.mode === "pro") {
     if (body.subjectUploadId) {
-      return { ok: false, error: "专业模式暂不支持上传主体图，请切换到普通模式" };
+      return { ok: false, error: "专业模式不支持主体图" };
     }
     const sceneSummary = String(body.proSceneSummary || "").trim().slice(0, 500);
     const regions = sanitizeRegions(body.layoutRegions);
     if (!sceneSummary && !regions.some((r) => r.content.trim())) {
-      return { ok: false, error: "请在专业画板中至少添加一个区域框并填写画面内容" };
+      return { ok: false, error: "请至少添加一个区域并填写内容" };
     }
     const { rawPrompt, compiledSpatialText } = compileLayoutPrompt(sceneSummary, regions, aspectRatio);
     return {
@@ -219,7 +219,7 @@ export function compileGenerationRequest(
     | undefined;
 
   if (!scene) {
-    return { ok: false, error: "所选场景不存在或已停用，请刷新页面后重新选择" };
+    return { ok: false, error: "场景已停用，请刷新页面" };
   }
 
   let presetName = scene.name;
@@ -240,7 +240,7 @@ export function compileGenerationRequest(
     const up = db
       .prepare("SELECT id, file_path, mime_type FROM user_uploads WHERE id = ? AND user_id = ?")
       .get(subjectId, userId) as { id: string; file_path: string; mime_type: string } | undefined;
-    if (!up) return { ok: false, error: "主体图不存在或已被删除，请重新选择" };
+    if (!up) return { ok: false, error: "主体图不存在，请重新选择" };
     subject = { uploadId: up.id, filePath: up.file_path, mimeType: up.mime_type };
   } else if (scene.subject_mode === "required") {
     return { ok: false, error: "该场景需要先上传主体图（商品 / 人物照片）" };

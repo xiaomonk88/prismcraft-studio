@@ -7,7 +7,7 @@ import type { SubjectMode } from "@/types/studio";
 const MODES: Array<{ id: SubjectMode; label: string; hint: string }> = [
   { id: "none", label: "不需要", hint: "纯文字生图，不显示上传入口" },
   { id: "optional", label: "可选", hint: "用户可以上传商品/人物照片，也可以不传" },
-  { id: "required", label: "必须上传", hint: "不上传主体图无法生成（如商品换背景）" },
+  { id: "required", label: "必须上传", hint: "如商品换背景" },
 ];
 
 /** Placeholder only — mirrors DEFAULT_SUBJECT_PROMPT on the server. */
@@ -56,7 +56,7 @@ export function AdminSceneSubjectConfig({ sceneId, subjectMode, subjectPrompt, o
         <div>
           <div className="text-xs font-semibold text-slate-800">主体图（用户上传商品 / 人物照片）</div>
           <div className="text-[11px] text-slate-500">
-            上传后保持主体外观不变，只生成周围场景。只有在「生图模型定价」里勾选了「支持主体图」的模型才会出现在用户的模型列表里。
+            需模型开启「支持主体图」
           </div>
         </div>
         <button
@@ -91,7 +91,7 @@ export function AdminSceneSubjectConfig({ sceneId, subjectMode, subjectPrompt, o
 
       {mode !== "none" && (
         <label className="mt-3 block text-[11px] text-slate-600">
-          主体保持约束（英文，放在提示词最前面）
+          主体约束（英文）
           <textarea
             rows={3}
             value={prompt}

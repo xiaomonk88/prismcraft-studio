@@ -99,9 +99,9 @@ export function BillingModal({
               <Wallet className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-slate-800">积分钱包与账单明细</h2>
+              <h2 className="text-base font-semibold text-slate-800">积分与账单</h2>
               <p className="text-xs text-slate-500">
-                当前兑换比例：¥1 = {publicSettings.creditsPerYuan} 积分
+                ¥1 = {publicSettings.creditsPerYuan} 积分
               </p>
             </div>
           </div>
@@ -117,7 +117,7 @@ export function BillingModal({
         {/* Summary Strip */}
         <div className="grid grid-cols-3 gap-3 border-b border-slate-100 bg-[#f6fbfa] px-6 py-4">
           <div className="rounded-xl border border-teal-100 bg-white p-3">
-            <div className="text-[11px] text-slate-500">当前可用积分</div>
+            <div className="text-[11px] text-slate-500">可用积分</div>
             <div className="mt-1 flex items-baseline gap-1 font-mono text-xl font-bold text-teal-600">
               {user.credits}
               <span className="text-xs font-normal text-slate-400">积分</span>
@@ -149,7 +149,7 @@ export function BillingModal({
             }`}
           >
             <CreditCard className="h-3.5 w-3.5" />
-            积分充值
+            充值
           </button>
           <button
             type="button"
@@ -161,7 +161,7 @@ export function BillingModal({
             }`}
           >
             <History className="h-3.5 w-3.5" />
-            消费与充值明细
+            明细
           </button>
         </div>
 
@@ -176,7 +176,7 @@ export function BillingModal({
                     <div className="font-semibold text-sky-800">充值说明</div>
                     <p className="mt-0.5">{publicSettings.rechargeNotice}</p>
                     <p className="mt-1 text-[11px] text-sky-700">
-                      你的账号邮箱：<span className="font-mono font-semibold">{user.email}</span>
+                      账号：<span className="font-mono font-semibold">{user.email}</span>
                     </p>
                   </div>
                 </div>
@@ -184,7 +184,7 @@ export function BillingModal({
 
               <div>
                 <label className="mb-2 block text-xs font-semibold text-slate-700">
-                  选择充值金额（人民币）
+                  充值金额
                 </label>
                 <div className="grid grid-cols-4 gap-2">
                   {QUICK_AMOUNTS.map((amt) => (
@@ -210,7 +210,7 @@ export function BillingModal({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">
-                    自定义金额（元）
+                    自定义（元）
                   </label>
                   <input
                     type="number"
@@ -223,7 +223,7 @@ export function BillingModal({
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">
-                    支付方式（已预留接口）
+                    支付方式
                   </label>
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
@@ -267,7 +267,7 @@ export function BillingModal({
                 ) : (
                   <Coins className="h-4 w-4" />
                 )}
-                提交充值订单（¥{amountYuan} → {calculatedCredits} 积分）
+                充值 ¥{amountYuan}（{calculatedCredits} 积分）
               </button>
             </div>
           ) : (
@@ -277,7 +277,7 @@ export function BillingModal({
                   <Loader2 className="h-5 w-5 animate-spin" />
                 </div>
               ) : transactions.length === 0 ? (
-                <div className="py-12 text-center text-xs text-slate-400">暂无积分变动记录</div>
+                <div className="py-12 text-center text-xs text-slate-400">暂无记录</div>
               ) : (
                 <div className="space-y-2">
                   {transactions.map((t) => {

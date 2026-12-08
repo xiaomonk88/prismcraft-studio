@@ -173,9 +173,9 @@ export function AdminSceneTemplateEditor({ scene, onSaved }: Props) {
         </div>
       </div>
       <p className="mb-5 text-xs text-slate-500">
-        用户在普通模式下看到的就是这里的表单。生成时，服务器把用户填写的内容代入下方模板的 <code className="font-mono">{"{{字段标识}}"}</code> 位置，再拼上风格和素材库规范。
+        用户填写的内容代入模板中的 <code className="font-mono">{"{{字段标识}}"}</code>。
         {scene.usesDefaultForm && (
-          <span className="ml-1 font-medium text-amber-600">该场景目前使用系统默认表单，修改后保存即变为自定义表单。</span>
+          <span className="ml-1 font-medium text-amber-600">当前为默认表单</span>
         )}
       </p>
 
@@ -262,7 +262,7 @@ export function AdminSceneTemplateEditor({ scene, onSaved }: Props) {
                 <div className="grid grid-cols-12 gap-2 text-[10px] text-slate-400">
                   <span className="col-span-1 text-center">默认</span>
                   <span className="col-span-4">用户看到的选项名称（中文）</span>
-                  <span className="col-span-6">写入提示词的内容（建议英文，留空则用选项名称）</span>
+                  <span className="col-span-6">提示词（留空用选项名）</span>
                 </div>
                 {(f.options || []).map((o, oi) => (
                   <div key={oi} className="grid grid-cols-12 items-center gap-2">
@@ -361,17 +361,17 @@ export function AdminSceneTemplateEditor({ scene, onSaved }: Props) {
         )}
         {unusedFields.length > 0 && (
           <div className="mt-1.5 text-[11px] text-amber-600">
-            这些字段没有出现在模板中，用户填了也不会生效：{unusedFields.map((f) => f.label).join("、")}
+            未在模板中使用：{unusedFields.map((f) => f.label).join("、")}
           </div>
         )}
       </div>
 
       <div className="mt-4">
-        <div className="mb-1.5 text-xs font-semibold text-slate-700">预览（用默认值代入，未设默认值的显示为【字段名】）</div>
+        <div className="mb-1.5 text-xs font-semibold text-slate-700">预览</div>
         <div className="rounded-xl border border-slate-200 bg-[#f4f9f8] p-3 font-mono text-[11px] leading-relaxed text-slate-600">
           {preview || "（空）"}
         </div>
-        <p className="mt-1 text-[11px] text-slate-400">实际生成时还会在末尾追加所选视觉风格、素材库风格规范和负向提示词。</p>
+        <p className="mt-1 text-[11px] text-slate-400">生成时还会追加风格与负向提示词</p>
       </div>
 
       {error && (
