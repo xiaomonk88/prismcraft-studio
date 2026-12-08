@@ -14,6 +14,8 @@ import {
   KeyRound,
   Layers,
   LayoutDashboard,
+  ListChecks,
+  Palette,
   Loader2,
   Plus,
   RefreshCw,
@@ -34,9 +36,20 @@ import { AdminMaterialLibrary } from "@/components/AdminMaterialLibrary";
 import { AdminLayoutPresets } from "@/components/AdminLayoutPresets";
 import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 import { AdminModelEditModal } from "@/components/AdminModelEditModal";
+import { AdminStyles } from "@/components/AdminStyles";
+import { AdminTasks } from "@/components/AdminTasks";
 import type { ModelParamConfig } from "@/lib/model-config";
 
-type AdminTab = "overview" | "channels" | "models" | "materials" | "layouts" | "users" | "settings";
+type AdminTab =
+  | "overview"
+  | "tasks"
+  | "channels"
+  | "models"
+  | "materials"
+  | "styles"
+  | "layouts"
+  | "users"
+  | "settings";
 
 interface OverviewStats {
   totalUsers: number;
@@ -88,6 +101,14 @@ const TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
   overview: {
     title: "运营数据概览",
     subtitle: "实时掌握平台用户增长、积分流转、生图消耗与上游渠道健康度",
+  },
+  tasks: {
+    title: "生图任务管理",
+    subtitle: "查看全部用户的生图任务、失败原因、扣费与退款明细，用于排查问题和对账",
+  },
+  styles: {
+    title: "视觉风格库",
+    subtitle: "管理工作台可选的视觉风格；各类目可单独限定可用风格",
   },
   channels: {
     title: "API 渠道池管理",
@@ -620,9 +641,11 @@ export default function AdminDashboardPage() {
     badge?: number;
   }> = [
     { id: "overview", label: "运营概览", icon: LayoutDashboard },
+    { id: "tasks", label: "生图任务", icon: ListChecks },
     { id: "channels", label: "API 渠道池", icon: Server, badge: channels.length },
     { id: "models", label: "生图模型定价", icon: Cpu, badge: models.length },
     { id: "materials", label: "行业与场景库", icon: FolderHeart, badge: materialCount },
+    { id: "styles", label: "视觉风格库", icon: Palette },
     { id: "layouts", label: "构图预设模板", icon: Grid3X3, badge: layoutCount },
     { id: "users", label: "用户与余额管理", icon: Users, badge: users.length },
     { id: "settings", label: "注册与系统设置", icon: Settings },
@@ -1139,6 +1162,10 @@ export default function AdminDashboardPage() {
               onCountChange={setMaterialCount}
             />
           )}
+
+          {tab === "styles" && <AdminStyles onNotify={notify} />}
+
+          {tab === "tasks" && <AdminTasks />}
 
           {/* ==================== 3.6. LAYOUT PRESETS ==================== */}
           {tab === "layouts" && (

@@ -1,6 +1,7 @@
 import { connection, NextResponse } from "next/server";
 import { getDb } from "@/lib/server/sqlite";
 import { parseSceneFields, toPublicField } from "@/lib/scene";
+import { parseCategoryConfig } from "@/lib/category-config";
 
 /**
  * Public catalog for the studio. Deliberately does NOT include prompt templates, select-option
@@ -13,7 +14,7 @@ export async function GET() {
 
   const categories = db
     .prepare(
-      `SELECT id, name, short_name, description, icon, sort_order
+      `SELECT id, name, short_name, description, icon, sort_order, config_json
        FROM industry_categories
        WHERE enabled = 1 AND deleted_at IS NULL
        ORDER BY sort_order ASC, created_at ASC`
@@ -25,6 +26,7 @@ export async function GET() {
     description: string;
     icon: string;
     sort_order: number;
+    config_json: string;
   }>;
 
   // Names of every category ever created (incl. archived) so historical works keep their label
@@ -58,6 +60,12 @@ export async function GET() {
     item_count: number;
   }>;
 
+  const styles = db
+    .prepare(
+      `SELECT id, name, description FROM style_presets WHERE enabled = 1 ORDER BY sort_order ASC, created_at ASC`
+    )
+    .all() as Array<{ id: string; name: string; description: string }>;
+
   const enabledIds = new Set(categories.map((c) => c.id));
   const layouts = db
     .prepare(
@@ -85,7 +93,10 @@ export async function GET() {
       icon: c.icon,
       enabled: true,
       sortOrder: c.sort_order,
+      config: parseCategoryConfig(c.config_json),
     })),
+    // Names only — the English style prompt text stays on the server
+    styles: styles.map((st) => ({ id: st.id, name: st.name, description: st.description })),
     categoryNames: Object.fromEntries(allNames.map((c) => [c.id, c.name])),
     scenes: scenes.map((s) => ({
       id: s.id,

@@ -3,17 +3,17 @@ import type {
   DepthLayer,
   GenerateRequestPayload,
   IndustryField,
-  IndustryPreset,
   LayoutRegion,
 } from "@/types/studio";
-import { compilePrompt, compileProPrompt } from "@/lib/prompt-compiler";
+import { appendModifiers, renderTemplate } from "@/lib/prompt-compiler";
 import { compileLayoutPrompt } from "@/lib/layout-presets";
 import { defaultSceneTemplate, parseSceneFields } from "@/lib/scene";
-import { STYLE_PRESETS } from "@/lib/styles";
+import { isAllowed, parseCategoryConfig, type CategoryConfig } from "@/lib/category-config";
 import { getDb } from "./sqlite";
 
 export interface CompiledGeneration {
   categoryId: string;
+  categoryConfig: CategoryConfig;
   compiledPrompt: string;
   /** Human readable Chinese summary shown to the user instead of the raw prompt. */
   summaryZh: string;
@@ -89,7 +89,8 @@ function sanitizeRegions(input: unknown): LayoutRegion[] {
 
 /**
  * Build the final upstream prompt on the server. The client only sends the scene id and the
- * values the user typed/selected; templates, option fragments and material style DNA stay here.
+ * values the user typed/selected; templates, option fragments, style text and material style
+ * DNA stay here. Category restrictions (styles / aspect ratios) are enforced here too.
  */
 export function compileGenerationRequest(
   body: GenerateRequestPayload,
@@ -100,14 +101,29 @@ export function compileGenerationRequest(
   const categoryId = String(body.categoryId || "");
   const category = db
     .prepare(
-      "SELECT id FROM industry_categories WHERE id = ? AND enabled = 1 AND deleted_at IS NULL"
+      "SELECT id, config_json FROM industry_categories WHERE id = ? AND enabled = 1 AND deleted_at IS NULL"
     )
-    .get(categoryId);
+    .get(categoryId) as { id: string; config_json: string } | undefined;
   if (!category) {
     return { ok: false, error: "所选行业类目不存在或已停用，请刷新页面" };
   }
+  const categoryConfig = parseCategoryConfig(category.config_json);
 
-  const styleId = STYLE_PRESETS.some((s) => s.id === body.styleId) ? body.styleId : "none";
+  if (!isAllowed(categoryConfig.allowedRatios, aspectRatio)) {
+    return { ok: false, error: "当前类目不支持所选画幅，请重新选择" };
+  }
+
+  const requestedStyle = String(body.styleId || "none");
+  const style = db
+    .prepare("SELECT id, prompt_suffix FROM style_presets WHERE id = ? AND enabled = 1")
+    .get(requestedStyle) as { id: string; prompt_suffix: string } | undefined;
+  if (!style) {
+    return { ok: false, error: "所选视觉风格已下架，请刷新页面后重新选择" };
+  }
+  if (!isAllowed(categoryConfig.allowedStyleIds, style.id)) {
+    return { ok: false, error: "当前类目不支持所选视觉风格，请重新选择" };
+  }
+
   const negativePrompt = String(body.negativePrompt || "").trim().slice(0, 300);
   const userDna = String(body.referenceStyleDna || "").trim().slice(0, 1500);
 
@@ -122,13 +138,14 @@ export function compileGenerationRequest(
       ok: true,
       data: {
         categoryId,
-        compiledPrompt: compileProPrompt(compiledSpatialText, styleId, negativePrompt, userDna),
+        categoryConfig,
+        compiledPrompt: appendModifiers(compiledSpatialText, style.prompt_suffix, negativePrompt, userDna),
         summaryZh: rawPrompt.slice(0, 600),
         presetId: "pro-layout",
         presetName: "专业构图画板",
         storedFieldValues: { _proSceneSummary: sceneSummary },
         layoutRegions: regions,
-        styleId,
+        styleId: style.id,
         negativePrompt,
       },
     };
@@ -136,7 +153,7 @@ export function compileGenerationRequest(
 
   const scene = db
     .prepare(
-      `SELECT id, name, prompt_hint, fields_json, prompt_template, style_dna_en, default_aspect_ratio, default_style_id
+      `SELECT id, name, prompt_hint, fields_json, prompt_template, style_dna_en
        FROM material_collections
        WHERE id = ? AND industry = ? AND enabled = 1`
     )
@@ -148,8 +165,6 @@ export function compileGenerationRequest(
         fields_json: string;
         prompt_template: string;
         style_dna_en: string;
-        default_aspect_ratio: string;
-        default_style_id: string;
       }
     | undefined;
 
@@ -169,22 +184,10 @@ export function compileGenerationRequest(
   const resolved = resolveFieldValues(fields, body.fieldValues || {});
   if (!resolved.ok) return resolved;
 
-  const presetLike: IndustryPreset = {
-    id: scene.id,
-    industry: categoryId,
-    name: scene.name,
-    description: "",
-    defaultAspectRatio: aspectRatio,
-    defaultStyleId: styleId,
-    defaultQuality: "hd",
-    fields,
-    promptTemplate: scene.prompt_template || defaultSceneTemplate(scene.name),
-  };
-
-  const { compiledPrompt } = compilePrompt(
-    presetLike,
-    resolved.values,
-    styleId,
+  const base = renderTemplate(scene.prompt_template || defaultSceneTemplate(scene.name), fields, resolved.values);
+  const compiledPrompt = appendModifiers(
+    base,
+    style.prompt_suffix,
     negativePrompt,
     userDna || scene.style_dna_en || undefined
   );
@@ -198,12 +201,13 @@ export function compileGenerationRequest(
     ok: true,
     data: {
       categoryId,
+      categoryConfig,
       compiledPrompt,
       summaryZh,
       presetId: body.userPresetId ? String(body.userPresetId) : scene.id,
       presetName,
       storedFieldValues: resolved.display,
-      styleId,
+      styleId: style.id,
       negativePrompt,
     },
   };

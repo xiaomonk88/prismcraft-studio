@@ -41,10 +41,13 @@ import type {
   LayoutRegion,
   PublicModelPricing,
   PublicSettings,
+  PublicStyle,
   QualityLevel,
   StudioMode,
 } from "@/types/studio";
 import { compileLayoutPrompt, LAYOUT_PRESETS, type LayoutPreset } from "@/lib/layout-presets";
+import { ASPECT_RATIOS } from "@/lib/styles";
+import { EMPTY_CATEGORY_CONFIG, filterAllowed, pickDefault } from "@/lib/category-config";
 import { ChangePasswordModal } from "./ChangePasswordModal";
 import { BillingModal } from "./BillingModal";
 import { IndustryForm } from "./IndustryForm";
@@ -169,6 +172,7 @@ export function ImageStudio() {
   // Dynamic Categories, Scenes & Layout Presets State (driven 100% by Admin DB)
   const [categories, setCategories] = useState<IndustryCategory[]>([]);
   const [categoryNames, setCategoryNames] = useState<Record<string, string>>({});
+  const [styles, setStyles] = useState<PublicStyle[]>([]);
   const [catalogScenes, setCatalogScenes] = useState<CatalogScene[]>([]);
   const [dynamicLayoutPresets, setDynamicLayoutPresets] = useState<LayoutPreset[]>(LAYOUT_PRESETS);
   const [studioMode, setStudioMode] = useState<StudioMode>("standard");
@@ -186,10 +190,10 @@ export function ImageStudio() {
   );
 
   // Generation Parameters
-  const [aspectRatio, setAspectRatio] = useState<AspectRatioId>("3:4");
+  const [aspectRatioPref, setAspectRatio] = useState<AspectRatioId>("3:4");
   // User's preferred tier; the effective tier is clamped to what the selected model offers
   const [qualityPref, setQuality] = useState<QualityLevel>("hd");
-  const [styleId, setStyleId] = useState<string>("editorial-lifestyle");
+  const [styleIdPref, setStyleId] = useState<string>("editorial-lifestyle");
   const [count, setCount] = useState<number>(1);
   const [negativePrompt, setNegativePrompt] = useState<string>("");
   const [enhancePrompt, setEnhancePrompt] = useState<boolean>(false);
@@ -337,6 +341,7 @@ export function ImageStudio() {
         }
         setUserPresets(Array.isArray(presetsData.presets) ? presetsData.presets : []);
         if (catalogData.categoryNames) setCategoryNames(catalogData.categoryNames);
+        if (Array.isArray(catalogData.styles)) setStyles(catalogData.styles);
 
         const loadedCats: IndustryCategory[] = Array.isArray(catalogData.categories)
           ? catalogData.categories
@@ -384,9 +389,46 @@ export function ImageStudio() {
     return () => clearInterval(timer);
   }, [runningTasksCount, loadUserTasks, loadUserAssets]);
 
-  const selectedModel = useMemo(
-    () => models.find((m) => m.id === selectedModelId) || models[0] || null,
-    [models, selectedModelId]
+  // ---- Category-driven parameters (empty allow-list = everything allowed) ----
+  const categoryConfig = useMemo(
+    () => categories.find((c) => c.id === industry)?.config || EMPTY_CATEGORY_CONFIG,
+    [categories, industry]
+  );
+  const categoryModels = useMemo(
+    () => filterAllowed(models, categoryConfig.allowedModelIds),
+    [models, categoryConfig]
+  );
+  const categoryStyles = useMemo(
+    () => filterAllowed(styles, categoryConfig.allowedStyleIds),
+    [styles, categoryConfig]
+  );
+  const categoryRatios = useMemo(
+    () => filterAllowed(ASPECT_RATIOS, categoryConfig.allowedRatios),
+    [categoryConfig]
+  );
+
+  const selectedModel = useMemo(() => {
+    const ids = categoryModels.map((m) => m.id);
+    const id = pickDefault([selectedModelId, categoryConfig.defaultModelId], ids);
+    return categoryModels.find((m) => m.id === id) || null;
+  }, [categoryModels, selectedModelId, categoryConfig]);
+
+  const aspectRatio = useMemo(
+    () =>
+      (pickDefault(
+        [aspectRatioPref, categoryConfig.defaultRatio],
+        categoryRatios.map((r) => r.id)
+      ) || aspectRatioPref) as AspectRatioId,
+    [aspectRatioPref, categoryConfig, categoryRatios]
+  );
+
+  const styleId = useMemo(
+    () =>
+      pickDefault(
+        [styleIdPref, categoryConfig.defaultStyleId, "none"],
+        categoryStyles.map((s) => s.id)
+      ),
+    [styleIdPref, categoryConfig, categoryStyles]
   );
 
   const quality: QualityLevel = useMemo(() => {
@@ -425,6 +467,12 @@ export function ImageStudio() {
 
   const handleSwitchIndustry = (nextIndustry: string) => {
     setIndustry(nextIndustry);
+    // Apply the new category's defaults; values it doesn't allow are clamped automatically
+    const nextCfg = categories.find((c) => c.id === nextIndustry)?.config;
+    if (nextCfg?.defaultModelId) setSelectedModelId(nextCfg.defaultModelId);
+    if (nextCfg?.defaultQuality) setQuality(nextCfg.defaultQuality);
+    if (nextCfg?.defaultStyleId) setStyleId(nextCfg.defaultStyleId);
+    if (nextCfg?.defaultRatio) setAspectRatio(nextCfg.defaultRatio);
     const dbScenes = catalogScenes
       .filter((s) => s.industry === nextIndustry)
       .map(catalogSceneToPreset);
@@ -844,9 +892,9 @@ export function ImageStudio() {
                 )}
               </div>
 
-              {models.length === 0 ? (
+              {categoryModels.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/70 p-3 text-xs text-amber-800">
-                  管理员尚未上架生图模型。
+                  {models.length === 0 ? "管理员尚未上架生图模型。" : "当前类目暂无可用的生图模型。"}
                   {user?.role === "ADMIN" && (
                     <Link
                       href="/admin"
@@ -862,7 +910,7 @@ export function ImageStudio() {
                   onChange={(e) => setSelectedModelId(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-[#f8fcfb] px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-teal-400 focus:bg-white"
                 >
-                  {models.map((m) => {
+                  {categoryModels.map((m) => {
                     const price =
                       m.tiers.find((t) => t.id === quality)?.price ?? m.tiers[0]?.price ?? 0;
                     return (
@@ -896,6 +944,7 @@ export function ImageStudio() {
             ) : (
               <ProLayoutCanvas
                 aspectRatio={aspectRatio}
+                ratios={categoryRatios}
                 sceneSummary={proSceneSummary}
                 regions={proRegions}
                 presets={categoryLayoutPresets}
@@ -933,6 +982,8 @@ export function ImageStudio() {
 
             <ParameterPanel
               hideAspectRatio={studioMode === "pro"}
+              ratios={categoryRatios}
+              styles={categoryStyles}
               aspectRatio={aspectRatio}
               quality={quality}
               styleId={styleId}
@@ -1095,6 +1146,7 @@ export function ImageStudio() {
       <ImageLightbox
         record={previewRecord}
         categoryNames={categoryNames}
+        styleNames={Object.fromEntries(styles.map((st) => [st.id, st.name]))}
         onClose={() => setPreviewRecord(null)}
         onToggleFavorite={handleToggleFavorite}
         onRemix={handleRemix}

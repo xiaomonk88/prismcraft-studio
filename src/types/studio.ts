@@ -8,6 +8,14 @@ export interface IndustryCategory {
   icon: string;
   enabled: boolean;
   sortOrder: number;
+  config?: import("@/lib/category-config").CategoryConfig;
+}
+
+/** Visual style as exposed to the studio (the English prompt text stays server-side). */
+export interface PublicStyle {
+  id: string;
+  name: string;
+  description: string;
 }
 
 export type StudioMode = "standard" | "pro";

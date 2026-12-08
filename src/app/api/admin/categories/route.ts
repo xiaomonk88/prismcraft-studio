@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/server/auth";
 import { generateId, getDb } from "@/lib/server/sqlite";
+import { parseCategoryConfig } from "@/lib/category-config";
 
 export async function GET() {
   const auth = await requireAdmin();
@@ -11,7 +12,7 @@ export async function GET() {
   const db = getDb();
   const rows = db
     .prepare(
-      `SELECT c.id, c.name, c.short_name, c.description, c.icon, c.enabled, c.sort_order, c.created_at,
+      `SELECT c.id, c.name, c.short_name, c.description, c.icon, c.enabled, c.sort_order, c.created_at, c.config_json,
               (SELECT COUNT(*) FROM material_collections m WHERE m.industry = c.id) as scene_count
        FROM industry_categories c
        WHERE c.deleted_at IS NULL
@@ -26,6 +27,7 @@ export async function GET() {
     enabled: number;
     sort_order: number;
     created_at: number;
+    config_json: string;
     scene_count: number;
   }>;
 
@@ -40,6 +42,7 @@ export async function GET() {
       sortOrder: r.sort_order,
       sceneCount: r.scene_count,
       createdAt: r.created_at,
+      config: parseCategoryConfig(r.config_json),
     })),
   });
 }
@@ -57,6 +60,7 @@ export async function POST(request: NextRequest) {
       description?: string;
       icon?: string;
       sortOrder?: number;
+      config?: unknown;
     };
 
     const name = body.name?.trim() || "";
@@ -68,8 +72,8 @@ export async function POST(request: NextRequest) {
     const db = getDb();
 
     db.prepare(
-      `INSERT INTO industry_categories (id, name, short_name, description, icon, enabled, sort_order, created_at)
-       VALUES (?, ?, ?, ?, ?, 1, ?, ?)`
+      `INSERT INTO industry_categories (id, name, short_name, description, icon, enabled, sort_order, config_json, created_at)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`
     ).run(
       id,
       name,
@@ -77,6 +81,7 @@ export async function POST(request: NextRequest) {
       body.description?.trim() || "",
       body.icon?.trim() || "sparkles",
       Math.round(Number(body.sortOrder) || 60),
+      body.config !== undefined ? JSON.stringify(parseCategoryConfig(body.config)) : "",
       Date.now()
     );
 
@@ -104,6 +109,7 @@ export async function PATCH(request: NextRequest) {
       icon?: string;
       enabled?: boolean;
       sortOrder?: number;
+      config?: unknown;
     };
 
     if (!body.id) {
@@ -121,7 +127,7 @@ export async function PATCH(request: NextRequest) {
 
     db.prepare(
       `UPDATE industry_categories
-       SET name = ?, short_name = ?, description = ?, icon = ?, enabled = ?, sort_order = ?
+       SET name = ?, short_name = ?, description = ?, icon = ?, enabled = ?, sort_order = ?, config_json = ?
        WHERE id = ?`
     ).run(
       body.name?.trim() || existing.name,
@@ -130,6 +136,7 @@ export async function PATCH(request: NextRequest) {
       body.icon?.trim() || existing.icon,
       typeof body.enabled === "boolean" ? (body.enabled ? 1 : 0) : existing.enabled,
       body.sortOrder !== undefined ? Math.round(Number(body.sortOrder) || 10) : existing.sort_order,
+      body.config !== undefined ? JSON.stringify(parseCategoryConfig(body.config)) : existing.config_json,
       body.id
     );
 

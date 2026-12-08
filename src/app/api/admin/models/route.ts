@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/server/auth";
 import { generateId, getDb } from "@/lib/server/sqlite";
 import { parseParamConfig, sanitizeParamConfig } from "@/lib/model-config";
+import { purgeFromCategoryConfigs } from "@/lib/server/category-store";
 
 export async function GET() {
   const auth = await requireAdmin();
@@ -225,5 +226,6 @@ export async function DELETE(request: NextRequest) {
 
   const db = getDb();
   db.prepare("DELETE FROM model_pricings WHERE id = ?").run(id);
+  purgeFromCategoryConfigs("model", id);
   return NextResponse.json({ ok: true });
 }

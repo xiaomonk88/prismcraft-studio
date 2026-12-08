@@ -11,12 +11,13 @@ import {
   X,
 } from "lucide-react";
 import type { GeneratedImageRecord } from "@/types/studio";
-import { STYLE_PRESETS } from "@/lib/styles";
 
 interface ImageLightboxProps {
   record: GeneratedImageRecord | null;
   /** id -> name for every category, including archived ones */
   categoryNames?: Record<string, string>;
+  /** style id -> name */
+  styleNames?: Record<string, string>;
   onClose: () => void;
   onToggleFavorite: (id: string) => void;
   onRemix: (record: GeneratedImageRecord) => void;
@@ -27,6 +28,7 @@ interface ImageLightboxProps {
 export function ImageLightbox({
   record,
   categoryNames,
+  styleNames,
   onClose,
   onToggleFavorite,
   onRemix,
@@ -41,7 +43,7 @@ export function ImageLightbox({
     label: categoryNames?.[record.industry] || record.industry,
     accent: "text-teal-600",
   };
-  const styleInfo = STYLE_PRESETS.find((s) => s.id === record.styleId);
+  const styleName = styleNames?.[record.styleId] || (record.styleId === "none" ? "无额外风格" : "已下架风格");
 
   const handleCopy = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
@@ -112,7 +114,7 @@ export function ImageLightbox({
               </div>
               <div className="rounded-xl border border-teal-100/80 bg-[#f6fbfa] p-2.5">
                 <div className="text-[10px] text-slate-400">视觉风格</div>
-                <div className="mt-0.5 text-slate-700">{styleInfo?.name || "默认"}</div>
+                <div className="mt-0.5 text-slate-700">{styleName}</div>
               </div>
             </div>
 

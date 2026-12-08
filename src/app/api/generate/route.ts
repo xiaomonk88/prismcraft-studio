@@ -6,6 +6,7 @@ import { generateId, getDb } from "@/lib/server/sqlite";
 import { ensureTaskSweeper, runGenerationTask } from "@/lib/server/generation";
 import { compileGenerationRequest } from "@/lib/server/prompt-service";
 import { parseParamConfig, RATIO_ORDER } from "@/lib/model-config";
+import { isAllowed } from "@/lib/category-config";
 
 const MAX_CONCURRENT_TASKS_PER_USER = 5;
 
@@ -77,6 +78,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: compiled.error }, { status: 400 });
     }
     const c = compiled.data;
+    if (!isAllowed(c.categoryConfig.allowedModelIds, pricing.id)) {
+      return NextResponse.json(
+        { error: "当前类目不支持所选模型，请切换其他模型" },
+        { status: 400 }
+      );
+    }
 
     const unitPrice =
       quality === "standard"

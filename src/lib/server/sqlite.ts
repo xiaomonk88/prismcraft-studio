@@ -5,12 +5,13 @@ import bcrypt from "bcryptjs";
 import { DatabaseSync } from "node:sqlite";
 import { BUILTIN_PRESETS } from "@/lib/templates";
 import { LAYOUT_PRESETS } from "@/lib/layout-presets";
+import { STYLE_PRESETS } from "@/lib/styles";
 
 // Override with PRISMCRAFT_DATA_DIR to keep the database/uploads outside the app directory
 const DATA_DIR = process.env.PRISMCRAFT_DATA_DIR || path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "prismcraft.db");
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 declare global {
   var __prismcraftSqlite: DatabaseSync | undefined;
@@ -265,6 +266,37 @@ function initSchema(db: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS idx_user_presets_user ON user_presets(user_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_tasks_status_time ON generation_tasks(status, created_at);
   `);
+
+  // ---- v7: visual styles in DB, per-category parameter config ----
+  addColumnIfMissing(db, "industry_categories", "config_json", "TEXT NOT NULL DEFAULT ''");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS style_presets (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      prompt_suffix TEXT NOT NULL DEFAULT '',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 10,
+      created_at INTEGER NOT NULL
+    );
+  `);
+  const stylesSeeded = db
+    .prepare("SELECT value FROM system_settings WHERE key = 'seeded_style_presets_v1'")
+    .get() as { value: string } | undefined;
+  if (!stylesSeeded) {
+    const insertStyle = db.prepare(
+      `INSERT OR IGNORE INTO style_presets (id, name, description, prompt_suffix, enabled, sort_order, created_at)
+       VALUES (?, ?, ?, ?, 1, ?, ?)`
+    );
+    const now = Date.now();
+    STYLE_PRESETS.forEach((st, idx) => {
+      // "none" always sorts last
+      insertStyle.run(st.id, st.name, st.description, st.promptSuffix, st.id === "none" ? 999 : 10 + idx * 10, now + idx);
+    });
+    db.prepare(
+      "INSERT OR REPLACE INTO system_settings (key, value) VALUES ('seeded_style_presets_v1', 'true')"
+    ).run();
+  }
 
   // Admin accounts still using the well-known default password must change it on next login
   const pwChecked = db

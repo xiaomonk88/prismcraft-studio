@@ -19,6 +19,8 @@ interface ProLayoutCanvasProps {
   regions: LayoutRegion[];
   presets?: LayoutPreset[];
   hidePresetBar?: boolean;
+  /** Ratios allowed in the current category (defaults to all). */
+  ratios?: typeof ASPECT_RATIOS;
   onChangeAspectRatio: (ratio: AspectRatioId) => void;
   onChangeSceneSummary: (val: string) => void;
   onChangeRegions: (next: LayoutRegion[]) => void;
@@ -49,6 +51,7 @@ export function ProLayoutCanvas({
   regions,
   presets,
   hidePresetBar = false,
+  ratios = ASPECT_RATIOS,
   onChangeAspectRatio,
   onChangeSceneSummary,
   onChangeRegions,
@@ -199,8 +202,11 @@ export function ProLayoutCanvas({
         </div>
 
         {/* Inline Aspect Ratio Selector directly above canvas */}
-        <div className="mb-3 grid grid-cols-5 gap-1.5">
-          {ASPECT_RATIOS.map((item) => {
+        <div
+          className="mb-3 grid gap-1.5"
+          style={{ gridTemplateColumns: `repeat(${Math.max(ratios.length, 1)}, minmax(0, 1fr))` }}
+        >
+          {ratios.map((item) => {
             const active = aspectRatio === item.id;
             return (
               <button

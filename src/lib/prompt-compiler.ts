@@ -1,72 +1,39 @@
-import type { IndustryPreset } from "@/types/studio";
-import { STYLE_PRESETS } from "./styles";
+import type { IndustryField } from "@/types/studio";
 
-export function compilePrompt(
-  preset: IndustryPreset,
-  fieldValues: Record<string, string>,
-  styleId: string,
-  negativePrompt: string,
-  learnedStylePrompt?: string
-): { rawPrompt: string; compiledPrompt: string } {
-  let rendered = preset.promptTemplate.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
-    const val = fieldValues[key]?.trim();
-    if (val) return val;
-    const fieldDef = preset.fields.find((f) => f.key === key);
-    return fieldDef?.defaultValue?.trim() || "";
-  });
-
-  // Clean up redundant punctuation or extra whitespace from empty optional fields
-  rendered = rendered
+/** Fill {{key}} placeholders. Empty values fall back to the field default, then to "". */
+export function renderTemplate(
+  template: string,
+  fields: IndustryField[],
+  values: Record<string, string>
+): string {
+  return template
+    .replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
+      const val = values[key]?.trim();
+      if (val) return val;
+      return fields.find((f) => f.key === key)?.defaultValue?.trim() || "";
+    })
+    // Clean up punctuation / whitespace left behind by empty optional fields
     .replace(/\s+/g, " ")
     .replace(/\.\s*\./g, ".")
     .replace(/,\s*,/g, ",")
+    .replace(/\s+([.,])/g, "$1")
     .trim();
-
-  const style = STYLE_PRESETS.find((s) => s.id === styleId);
-  const parts: string[] = [rendered];
-
-  if (style && style.promptSuffix) {
-    parts.push(style.promptSuffix);
-  }
-
-  const trimmedLearned = learnedStylePrompt?.trim();
-  if (trimmedLearned) {
-    parts.push(`Reference visual style DNA: ${trimmedLearned}`);
-  }
-
-  const trimmedNegative = negativePrompt.trim();
-  if (trimmedNegative) {
-    parts.push(`Avoid: ${trimmedNegative}`);
-  }
-
-  return {
-    rawPrompt: rendered,
-    compiledPrompt: parts.filter(Boolean).join(". "),
-  };
 }
 
-export function compileProPrompt(
-  spatialText: string,
-  styleId: string,
+/** Append style, style DNA and negative prompt to the base prompt. */
+export function appendModifiers(
+  base: string,
+  styleSuffix: string,
   negativePrompt: string,
-  learnedStylePrompt?: string
+  styleDna?: string
 ): string {
-  const style = STYLE_PRESETS.find((s) => s.id === styleId);
-  const parts: string[] = [spatialText.trim()];
-
-  if (style && style.promptSuffix) {
-    parts.push(style.promptSuffix);
-  }
-
-  const trimmedLearned = learnedStylePrompt?.trim();
-  if (trimmedLearned) {
-    parts.push(`Reference visual style DNA: ${trimmedLearned}`);
-  }
-
-  const trimmedNegative = negativePrompt.trim();
-  if (trimmedNegative) {
-    parts.push(`Avoid: ${trimmedNegative}`);
-  }
-
-  return parts.filter(Boolean).join(". ");
+  const parts: string[] = [base.trim()];
+  if (styleSuffix.trim()) parts.push(styleSuffix.trim());
+  if (styleDna?.trim()) parts.push(`Reference visual style DNA: ${styleDna.trim()}`);
+  if (negativePrompt.trim()) parts.push(`Avoid: ${negativePrompt.trim()}`);
+  // Strip trailing punctuation so joining never produces "..", ".," etc.
+  return parts
+    .map((p) => p.replace(/[\s.,;，。；]+$/u, ""))
+    .filter(Boolean)
+    .join(". ");
 }

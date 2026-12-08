@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/server/auth";
 import { generateId, getDb } from "@/lib/server/sqlite";
 import { deleteImageFile } from "@/lib/server/storage";
+import {
+  defaultSceneTemplate,
+  parseSceneFields,
+  sanitizeSceneFields,
+} from "@/lib/scene";
 
 export async function GET() {
   const auth = await requireAdmin();
@@ -14,7 +19,8 @@ export async function GET() {
     .prepare(
       `SELECT id, industry, name, description, default_aspect_ratio, default_style_id,
               prompt_hint, style_summary_zh, style_dna_en, use_native_reference,
-              enabled, last_distilled_at, distilled_count, sort_order, created_at
+              enabled, last_distilled_at, distilled_count, sort_order, created_at,
+              fields_json, prompt_template
        FROM material_collections
        WHERE industry NOT IN (SELECT id FROM industry_categories WHERE deleted_at IS NOT NULL)
        ORDER BY sort_order ASC, created_at DESC`
@@ -35,6 +41,8 @@ export async function GET() {
     distilled_count: number;
     sort_order: number;
     created_at: number;
+    fields_json: string;
+    prompt_template: string;
   }>;
 
   const items = db
@@ -86,6 +94,10 @@ export async function GET() {
       sortOrder: c.sort_order,
       createdAt: c.created_at,
       items: itemsByCollection.get(c.id) || [],
+      // Effective form + template (built-in default when the admin hasn't customised them)
+      fields: parseSceneFields(c.fields_json, c.name, c.prompt_hint),
+      promptTemplate: c.prompt_template || defaultSceneTemplate(c.name),
+      usesDefaultForm: !c.fields_json,
     })),
   });
 }
@@ -160,10 +172,25 @@ export async function PATCH(request: NextRequest) {
       styleDnaEn?: string;
       useNativeReference?: boolean;
       enabled?: boolean;
+      fields?: unknown;
+      promptTemplate?: string;
+      sortOrder?: number;
     };
 
     if (!body.id) {
       return NextResponse.json({ error: "缺少素材集 ID" }, { status: 400 });
+    }
+
+    let fieldsJson: string | undefined;
+    if (body.fields !== undefined) {
+      const checked = sanitizeSceneFields(body.fields);
+      if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 });
+      // An empty form falls back to the built-in default form
+      fieldsJson = checked.fields.length > 0 ? JSON.stringify(checked.fields) : "";
+    }
+    let promptTemplate: string | undefined;
+    if (body.promptTemplate !== undefined) {
+      promptTemplate = String(body.promptTemplate).trim().slice(0, 3000);
     }
 
     const db = getDb();
@@ -178,7 +205,8 @@ export async function PATCH(request: NextRequest) {
     db.prepare(
       `UPDATE material_collections
        SET industry = ?, name = ?, description = ?, default_aspect_ratio = ?, default_style_id = ?,
-           prompt_hint = ?, style_summary_zh = ?, style_dna_en = ?, use_native_reference = ?, enabled = ?
+           prompt_hint = ?, style_summary_zh = ?, style_dna_en = ?, use_native_reference = ?, enabled = ?,
+           fields_json = ?, prompt_template = ?, sort_order = ?
        WHERE id = ?`
     ).run(
       body.industry ?? existing.industry,
@@ -195,6 +223,9 @@ export async function PATCH(request: NextRequest) {
           : 0
         : existing.use_native_reference,
       typeof body.enabled === "boolean" ? (body.enabled ? 1 : 0) : existing.enabled,
+      fieldsJson ?? existing.fields_json,
+      promptTemplate ?? existing.prompt_template,
+      body.sortOrder !== undefined ? Math.round(Number(body.sortOrder) || 10) : existing.sort_order,
       body.id
     );
 

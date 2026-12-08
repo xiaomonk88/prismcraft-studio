@@ -2,11 +2,15 @@
 
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp, Layers, Sparkles, Wand2 } from "lucide-react";
-import type { AspectRatioId, PublicModelTier, QualityLevel } from "@/types/studio";
-import { ASPECT_RATIOS, QUALITY_LEVELS, STYLE_PRESETS } from "@/lib/styles";
+import type { AspectRatioId, PublicModelTier, PublicStyle, QualityLevel } from "@/types/studio";
+import { ASPECT_RATIOS, QUALITY_LEVELS } from "@/lib/styles";
 
 interface ParameterPanelProps {
   hideAspectRatio?: boolean;
+  /** Ratios allowed in the current category */
+  ratios: typeof ASPECT_RATIOS;
+  /** Styles allowed in the current category */
+  styles: PublicStyle[];
   aspectRatio: AspectRatioId;
   quality: QualityLevel;
   styleId: string;
@@ -31,6 +35,8 @@ interface ParameterPanelProps {
 
 export function ParameterPanel({
   hideAspectRatio = false,
+  ratios,
+  styles,
   aspectRatio,
   quality,
   styleId,
@@ -64,8 +70,11 @@ export function ParameterPanel({
               )}
             </span>
           </div>
-          <div className="grid grid-cols-5 gap-1.5">
-            {ASPECT_RATIOS.map((item) => {
+          <div
+            className="grid gap-1.5"
+            style={{ gridTemplateColumns: `repeat(${Math.max(ratios.length, 1)}, minmax(0, 1fr))` }}
+          >
+            {ratios.map((item) => {
               const active = aspectRatio === item.id;
               return (
                 <button
@@ -162,11 +171,11 @@ export function ParameterPanel({
             视觉风格
           </span>
           <span className="text-[11px] text-teal-600">
-            {STYLE_PRESETS.find((s) => s.id === styleId)?.name}
+            {styles.find((s) => s.id === styleId)?.name}
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {STYLE_PRESETS.map((style) => {
+          {styles.map((style) => {
             const active = styleId === style.id;
             return (
               <button

@@ -12,12 +12,15 @@ import {
   Plus,
   Power,
   Save,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Trash2,
   X,
 } from "lucide-react";
-import type { AspectRatioId, IndustryCategory } from "@/types/studio";
+import type { AspectRatioId, IndustryCategory, IndustryField } from "@/types/studio";
+import { AdminSceneTemplateEditor } from "./AdminSceneTemplateEditor";
+import { AdminCategoryConfigModal } from "./AdminCategoryConfigModal";
 import { ASPECT_RATIOS } from "@/lib/styles";
 
 interface MaterialItemRow {
@@ -48,6 +51,9 @@ export interface MaterialCollectionRow {
   distilledCount: number;
   createdAt: number;
   items: MaterialItemRow[];
+  fields: IndustryField[];
+  promptTemplate: string;
+  usesDefaultForm: boolean;
 }
 
 interface AdminMaterialLibraryProps {
@@ -107,6 +113,9 @@ export function AdminMaterialLibrary({
 
   // Modals
   const [catModalOpen, setCatModalOpen] = useState(false);
+  const [configCat, setConfigCat] = useState<AdminCategoryRow | null>(null);
+  // Bumped after each template save so the editor reloads from the server state
+  const [templateVersion, setTemplateVersion] = useState(0);
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [catForm, setCatForm] = useState({
     name: "",
@@ -544,6 +553,14 @@ export function AdminMaterialLibrary({
                   </button>
                   <button
                     type="button"
+                    onClick={() => setConfigCat(cat)}
+                    title="参数配置（可用风格 / 画幅 / 模型）"
+                    className="rounded p-1 text-slate-400 hover:bg-sky-100 hover:text-sky-700"
+                  >
+                    <SlidersHorizontal className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleToggleCategory(cat)}
                     title={cat.enabled ? "停用类目" : "启用类目"}
                     className={`rounded p-1 ${
@@ -734,6 +751,16 @@ export function AdminMaterialLibrary({
                   </button>
                 </div>
               </div>
+
+              <AdminSceneTemplateEditor
+                key={`${activeScene.id}:${templateVersion}`}
+                scene={activeScene}
+                onSaved={async () => {
+                  onNotify(`已保存「${activeScene.name}」的表单与提示词模板`);
+                  await loadData();
+                  setTemplateVersion((v) => v + 1);
+                }}
+              />
 
               {/* Sample Images Upload & Grid */}
               <div className="rounded-3xl border border-teal-100 bg-white p-6 shadow-xs">
@@ -1058,6 +1085,18 @@ export function AdminMaterialLibrary({
             </div>
           </form>
         </div>
+      )}
+
+      {configCat && (
+        <AdminCategoryConfigModal
+          category={configCat}
+          onClose={() => setConfigCat(null)}
+          onSaved={async () => {
+            onNotify(`已保存「${configCat.name}」的参数配置`);
+            setConfigCat(null);
+            await loadData();
+          }}
+        />
       )}
 
       {/* ==================== MODAL: CREATE SCENE ==================== */}
