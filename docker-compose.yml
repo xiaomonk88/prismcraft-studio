@@ -1,0 +1,23 @@
+services:
+  prismcraft:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: prismcraft-studio
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      PRISMCRAFT_DATA_DIR: /app/data
+      APP_SECRET: ${APP_SECRET:-}
+      INIT_ADMIN_EMAIL: ${INIT_ADMIN_EMAIL:-admin@prismcraft.local}
+      INIT_ADMIN_PASSWORD: ${INIT_ADMIN_PASSWORD:-admin123456}
+      FORCE_HTTPS: ${FORCE_HTTPS:-false}
+    volumes:
+      - prismcraft_data:/app/data
+
+volumes:
+  prismcraft_data:
